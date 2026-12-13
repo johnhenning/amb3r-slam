@@ -208,6 +208,7 @@ def run_tum_sequence(
     overlap_keys: bool = False,
     native_schedule: bool = False,
     async_flow: bool = False,
+    rust_rgb: bool = False,
 ) -> BenchmarkResult:
     """Run one sequence; preserve raw trajectories, timing, and evaluation metadata.
 
@@ -215,6 +216,8 @@ def run_tum_sequence(
     frame persistence (only keyframes for hybrid), mapping, optimization, and final backend flush are included.
     Select asynchronous=False for repeatable sequential correction scheduling.
     """
+    if rust_rgb and not native_schedule:
+        raise ValueError("Rust RGB requires the native release scheduler")
     if native_schedule and not paced:
         raise ValueError("Native release scheduling requires paced replay")
     if async_flow and (tracker is None or not overlap_keys):
@@ -294,7 +297,9 @@ def run_tum_sequence(
             dispatched: list[float] = []
             origin = time.perf_counter()
 
-            def process(index: int) -> None:
+            ingress: dict[str, int] = {}
+
+            def process(index: int, rgb: Array | None = None) -> None:
                 timestamp, path = samples[index]
                 if paced and scheduler is None:
                     release = timestamp - samples[0][0]
@@ -302,8 +307,9 @@ def run_tum_sequence(
                         time.sleep(remaining)
                 if paced:
                     dispatched.append(time.perf_counter() - origin)
-                with Image.open(path) as image:
-                    rgb = np.array(image.convert("RGB"))
+                if rgb is None:
+                    with Image.open(path) as image:
+                        rgb = np.array(image.convert("RGB"))
                 stream.push(Frame(index, timestamp, rgb))
                 if paced:
                     ready.append(time.perf_counter() - origin)
@@ -315,7 +321,14 @@ def run_tum_sequence(
                     process(index)
             else:
                 offsets = [math.ceil((t - samples[0][0]) * 1e9) for t, _ in samples]
-                events = scheduler.replay(offsets, process)
+                if rust_rgb:
+                    from .ingress import pipe_rgb
+
+                    events, ingress = pipe_rgb(
+                        [p for _, p in samples], offsets, scheduler.replay, process, origin
+                    )
+                else:
+                    events = scheduler.replay(offsets, process)
                 if len(ready) != len(samples) or [e.index for e in events] != list(
                     range(len(samples))
                 ):
@@ -330,6 +343,8 @@ def run_tum_sequence(
             writer = csv.writer(f)
             writer.writerow(events[0]._fields)
             writer.writerows(events)
+    if rust_rgb:
+        (output / "ingress.json").write_text(json.dumps(ingress, indent=2))
     if isinstance(stream, AsyncHybrid):
         with (output / "learned_waits.csv").open("w", newline="") as f:
             writer = csv.writer(f)
@@ -354,6 +369,8 @@ def run_tum_sequence(
     # Useful denominator for sampled replay, separate from dense GT coverage.
     matched = metrics["corrected"]["matched_poses"]
     statistics = stream.statistics()
+    if rust_rgb:
+        statistics["rust_rgb"] = True
     statistics["push_latency_ms_p99"] = float(np.percentile(stream.latencies, 99))
     statistics["final_drain_s"] = ended - last_push
     statistics["realtime_factor"] = (samples[-1][0] - samples[0][0]) / elapsed

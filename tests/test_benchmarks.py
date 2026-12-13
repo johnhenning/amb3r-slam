@@ -138,8 +138,10 @@ def test_pose_deadline_uses_release_and_excludes_unbounded_tail(tmp_path: Path) 
 
 
 @pytest.mark.parametrize("concurrent", [True, False])
-@pytest.mark.parametrize("native", [False, True])
-def test_paced_replay(tmp_path: Path, concurrent: bool, native: bool) -> None:
+@pytest.mark.parametrize(("native", "rust"), [(False, False), (True, False), (True, True)])
+def test_paced_replay(tmp_path: Path, concurrent: bool, native: bool, rust: bool) -> None:
+    if rust:
+        pytest.importorskip("robotics_transport")
     if native:
         pytest.importorskip("robotics_runtime")
     from PIL import Image
@@ -164,7 +166,10 @@ def test_paced_replay(tmp_path: Path, concurrent: bool, native: bool) -> None:
         asynchronous=concurrent,
         paced=True,
         native_schedule=native,
+        rust_rgb=rust,
     )
+    if rust:
+        assert (output / "ingress.json").is_file() and result["statistics"]["rust_rgb"]
     if native:
         dispatch = np.loadtxt(output / "dispatch.csv", delimiter=",", skiprows=1, usecols=(1, 2, 4))
         np.testing.assert_array_equal(dispatch[:, 0], np.arange(8))

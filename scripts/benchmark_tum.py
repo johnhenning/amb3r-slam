@@ -53,6 +53,11 @@ def run(stack: ExitStack) -> None:
         action="store_true",
         help="Keep tracking through pending key updates using chained flow",
     )
+    parser.add_argument(
+        "--rust-rgb",
+        action="store_true",
+        help="Decode released images on the scheduler thread and pass through a bounded Rust FIFO",
+    )
     parser.add_argument("--overlap-keys", action="store_true")
     parser.add_argument("--native-tracker", type=Path)
     parser.add_argument("--keyframe-interval", type=int, default=16)
@@ -78,6 +83,8 @@ def run(stack: ExitStack) -> None:
     parser.add_argument("--async-backend", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument("--max-pending-windows", type=int, default=2)
     args = parser.parse_args()
+    if args.rust_rgb and not args.native_schedule:
+        parser.error("--rust-rgb needs --native-schedule")
     if args.native_schedule and not args.paced:
         parser.error("--native-schedule needs --paced")
     if args.async_flow and not args.overlap_keys:
@@ -205,6 +212,7 @@ def run(stack: ExitStack) -> None:
                     paced=args.paced,
                     native_schedule=args.native_schedule,
                     async_flow=args.async_flow,
+                    rust_rgb=args.rust_rgb,
                     tracker=tracker,
                     overlap_keys=args.overlap_keys,
                     keyframe_interval=args.keyframe_interval,

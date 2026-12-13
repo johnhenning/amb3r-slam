@@ -94,3 +94,18 @@ Inspect `learned_waits.csv`, `keyframes.json`, the fallback count, rejected
 anchors and deferred refresh frames alongside both trajectories. Key selection
 and correction timing depend on scheduling. This changes the estimator.
 Use paced trials for deadlines and score every input, including recovery.
+
+### Pipelined image ingress
+
+With the optional Python 3.12 `robotics_transport` native extension installed,
+add `--rust-rgb` to a `--paced --native-schedule` run. The C++ scheduler
+releases each PNG for decoding on a producer thread. Decoded RGB bytes
+pass through an in-process two-slot Rust FIFO with backpressure, one additional
+image at most being decoded or waiting for a slot. No expiration or skipping.
+The caller consumes images serially. A failed consumer wakes a blocked producer.
+
+`dispatch.csv` now measures the decoder callbacks. `release.csv` records
+original release, start of consumption after decode and online pose readiness.
+Compare release-to-ready across variants. Service time alone excludes decode
+in this mode. `ingress.json` includes accepted and delivered counts, maximum
+queue occupancy and full-send retries. This path copies payloads.
