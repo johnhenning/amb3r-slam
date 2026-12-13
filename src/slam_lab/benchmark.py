@@ -13,7 +13,7 @@ import json
 import math
 import platform
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from dataclasses import asdict
@@ -35,7 +35,7 @@ from .evaluation import (
     write_tum,
 )
 from .gpu import Sampler
-from .hybrid import Hybrid, NativeTracker
+from .hybrid import AsyncHybrid, FlowChain, Hybrid, NativeTracker
 from .profiling import ReplayProfiler
 from .runtime import SlamSystem
 from .types import Frame, GeometryModel, Reconstruction
@@ -207,6 +207,7 @@ def run_tum_sequence(
     keyframe_interval: int = 16,
     overlap_keys: bool = False,
     native_schedule: bool = False,
+    async_flow: bool = False,
 ) -> BenchmarkResult:
     """Run one sequence; preserve raw trajectories, timing, and evaluation metadata.
 
@@ -216,6 +217,8 @@ def run_tum_sequence(
     """
     if native_schedule and not paced:
         raise ValueError("Native release scheduling requires paced replay")
+    if async_flow and (tracker is None or not overlap_keys):
+        raise ValueError("Async flow requires native tracking and key overlap")
     scheduler = import_module("robotics_runtime") if native_schedule else None
     directory, output = Path(directory), Path(output)
     if output.exists():
@@ -248,11 +251,23 @@ def run_tum_sequence(
             worker = (
                 resources.enter_context(ThreadPoolExecutor(max_workers=1)) if overlap_keys else None
             )
-            stream = (
-                system
-                if tracker is None
-                else Hybrid(system, keyframe_interval, profile.wrap("sparse.pnp", tracker), worker)
-            )
+            stream: SlamSystem | Hybrid
+            if tracker is None:
+                stream = system
+            elif async_flow:
+                assert worker is not None
+
+                def chain(rgb: Array, depth: Array, k: Array) -> Callable[[Array], Array | None]:
+                    assert tracker is not None
+                    return profile.wrap("sparse.flow", FlowChain(tracker, rgb, depth, k))
+
+                stream = AsyncHybrid(
+                    system, keyframe_interval, profile.wrap("sparse.pnp", tracker), worker, chain
+                )
+            else:
+                stream = Hybrid(
+                    system, keyframe_interval, profile.wrap("sparse.pnp", tracker), worker
+                )
             apply_update = system._apply
 
             def record_correction(update: BackendUpdate) -> None:
@@ -315,6 +330,11 @@ def run_tum_sequence(
             writer = csv.writer(f)
             writer.writerow(events[0]._fields)
             writer.writerows(events)
+    if isinstance(stream, AsyncHybrid):
+        with (output / "learned_waits.csv").open("w", newline="") as f:
+            writer = csv.writer(f)
+            writer.writerow(("frame", "reason", "wait_ms"))
+            writer.writerows(stream.waits)
     if isinstance(stream, Hybrid):
         (output / "keyframes.json").write_text(json.dumps(stream.keys))
     (output / "corrections.json").write_text(json.dumps(corrections, indent=2))
