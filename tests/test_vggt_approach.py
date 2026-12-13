@@ -140,3 +140,20 @@ def test_vggt_cpu_guards(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
     (tmp_path / "vggt_slam/solver.py").write_text("raise RuntimeError()")
     with pytest.raises(ValueError, match="solver source"):
         solver_namespace()
+
+
+def test_candidate_is_not_a_verified_closure(tmp_path: Path) -> None:
+    from slam_lab.vggt_approach import read_diagnostics
+
+    log = tmp_path / "upstream.log"
+    log.write_text(
+        "\x1b[33mdetected_loops\x1b[0m [LoopMatch(similarity_score=0.7)]\n"
+        "Loop closure image match ratio too low, skipping loop closure\n"
+        "detected_loops [LoopMatch(similarity_score=0.4)]\n"
+        "56 frames processed\n"
+        "Total number of submaps in map 5\n"
+        "Total number of loop closures in map 1\n"
+    )
+    assert read_diagnostics(log) == dict(
+        keyframes=56, submaps=5, retrieval_candidates=2, rejected_by_match_ratio=1, loop_closures=1
+    )
