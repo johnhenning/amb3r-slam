@@ -95,7 +95,7 @@ run_trial() {
   shift 3
   echo "Starting $label with seed $SLAM_VGGT_SEED"
   folder="$out/$label/rgbd_dataset_$sequence"
-  echo "{\"checkout\":\"$PWD/../solver\",\"python\":\"$py\",\"submap_size\":$size,\"min_disparity\":$disparity,\"max_loops\":1,\"execution_mode\":\"offline-subprocess\"}" > "$out/$label.json"
+  echo "{\"checkout\":\"$PWD/../solver\",\"python\":\"$py\",\"submap_size\":$size,\"min_disparity\":$disparity,\"max_loops\":1,\"png_compression\":0,\"execution_mode\":\"offline-subprocess\"}" > "$out/$label.json"
   echo '{"seed":0,"device":"cuda","retrieval":"DINOv2 SALAD"}' > "$out/solver.json"
   nvidia-smi --query-gpu=timestamp,utilization.gpu,memory.used,power.draw --format=csv,nounits -lms 100 > "$out/$label-gpu.csv" &
   monitor=$!
