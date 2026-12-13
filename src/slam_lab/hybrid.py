@@ -3,6 +3,7 @@
 import ctypes as ct
 import time
 from collections.abc import Callable
+from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -65,6 +66,7 @@ class Hybrid:
         core: SlamSystem,
         interval: int,
         track: Callable[[Array, Array, Array, Array], Array | None],
+        worker: ThreadPoolExecutor | None = None,
     ) -> None:
         if interval < 2 or core.count or core.config.metric or core.config.lidar:
             raise ValueError("Hybrid requires a fresh monocular system and interval >= 2")
@@ -79,7 +81,24 @@ class Hybrid:
         self.online_poses: list[Array] = []
         self.latencies: list[float] = []
         self.fallbacks = 0
-        self.key: Frame | None = None
+        self.worker = worker
+        self.pending: Future[tuple[Frame, Array, Array, Array]] | None = None
+        self.active: tuple[Frame, Array, Array, Array] | None = None
+
+    def _learn(self, index: int, frame: Frame) -> tuple[Frame, Array, Array, Array]:
+        result = self.core.push(Frame(index, frame.timestamp, frame.rgb))
+        return frame, result.pose, *self.core.frontend.last_geometry
+
+    def drain(self) -> None:
+        """Join the sole learned update before closing the core."""
+        if self.pending is not None:
+            self.active = self.pending.result()
+            self.pending = None
+
+    def _project(self, frame: Frame) -> Array | None:
+        assert self.active is not None
+        key, _, depth, k = self.active
+        return self.track(key.rgb, frame.rgb, depth, k)
 
     @property
     def count(self) -> int:
@@ -94,21 +113,37 @@ class Hybrid:
             or (self.timestamps and frame.timestamp <= self.timestamps[-1])
         ):
             raise ValueError("Invalid hybrid stream")
+        if self.pending is not None and self.pending.done():
+            self.drain()
+        due = not self.keys or frame.index - self.keys[-1] >= self.interval
+        if due:
+            self.drain()
         relative = None
-        if self.key is not None and frame.index - self.key.index < self.interval:
-            depth, k = self.core.frontend.last_geometry
-            relative = self.track(self.key.rgb, frame.rgb, depth, k)
+        if self.active is not None and (not due or self.worker is not None):
+            relative = self._project(frame)
+            if relative is None and self.pending is not None:
+                # Retry with the fresher depth before promoting a new key.
+                self.drain()
+                relative = self._project(frame)
             if relative is None:
                 self.fallbacks += 1
         if relative is None:
-            result = self.core.push(Frame(len(self.keys), frame.timestamp, frame.rgb))
+            self.active = self._learn(len(self.keys), frame)
             self.keys.append(frame.index)
-            self.key = frame
-            relative = np.eye(4)
-            pose = result.pose
+            pose = self.active[1]
+            self.offsets.append((len(self.keys) - 1, np.eye(4)))
         else:
-            pose = self.core.online_poses[-1] @ relative
-        self.offsets.append((len(self.keys) - 1, relative))
+            assert self.active is not None
+            pose = self.active[1] @ relative
+            if due:
+                assert self.worker is not None
+                self.pending = self.worker.submit(self._learn, len(self.keys), frame)
+                self.keys.append(frame.index)
+                self.offsets.append((len(self.keys) - 1, np.eye(4)))
+            else:
+                # Delayed geometry still references the previous key.
+                owner = len(self.keys) - 1 - int(self.pending is not None)
+                self.offsets.append((owner, relative))
         self.timestamps.append(frame.timestamp)
         self.online_poses.append(pose.copy())
         self.latencies.append((time.perf_counter() - start) * 1000)
@@ -125,6 +160,7 @@ class Hybrid:
             keyframes=len(self.keys),
             sparse_failures=self.fallbacks,
             keyframe_interval=self.interval,
+            overlap_keys=self.worker is not None,
             push_latency_ms_p50=float(np.median(self.latencies)),
             push_latency_ms_p95=float(np.percentile(self.latencies, 95)),
             push_throughput_fps=1000 / float(np.mean(self.latencies)),
