@@ -127,7 +127,7 @@ def run_sensors(
         "input_manifest_sha256": manifest.hexdigest(),
         "groundtruth_sha256": sha256_file(output / "reference.tum"),
         "sampled_frames": len(times),
-        "sampling_stride": 1,
+        "sampling_stride": frozen.get("sampling_stride", 1),
         "max_frames": frozen.get("max_frames"),
         "estimate_fraction": float(present.mean()),
         "sampled_gt_match_fraction": metrics["final"]["matched_poses"] / len(times),

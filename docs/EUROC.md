@@ -17,3 +17,18 @@ done
 Supply an extracted [V1_01_easy archive](https://huggingface.co/datasets/pepijn223/euroc-mirror/tree/d05bd6a92a5f456562153f83d65805fea27cb57d) containing mav0. SHA-256 of the tested archive is `a920fe5b5e69a6ad19b32f1cfaf90ac2f59d45dfd1ca18cc9722e07684ba45fa`. Respect original EuRoC dataset terms. Set EUROC_V1_01, OPENVINS_CHECKOUT and OPENVINS_BINARY to opt into the 320-frame integration test.
 
 Use the same binary, calibration, input digest, host and source files across repeats. Evaluation uses state_groundtruth_estimate0, body-to-left-camera conversion, one-to-one matches within 20 ms and SE(3) without scale fitting. Inspect coverage and errors together. Offline wall time includes decoding, hashing, staging, startup and drain. Do not equate it with native filter speed.
+
+## FoundationVIO
+
+Use the [pinned upstream checkout](https://github.com/ori-drs/FoundationVIO/tree/a4148a6c6769a4cd16be3ab8908cf34939ec1f89) with its submodules and separately installed environment. The code is GPL-3.0-only. Weights have separate terms. Point the adapter at a local DA3 directory containing config.json and model.safetensors. The reduced CPU experiment uses [DA3-Small](https://huggingface.co/depth-anything/DA3-SMALL/tree/e08cab65ca0ec38e7826075418411ab90cab4da3), model SHA-256 `364492e38a3a06d221ac75da7f6621ada3f2361cd24fde11ba79091e9f40efcf`, with upstream DA3 revision 3d835ec1a5802d64a8b8b15f817a1ab54809bfe4. The upstream default is a different model.
+
+~~~bash
+export HF_HUB_OFFLINE=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=3 MKL_NUM_THREADS=3
+uv run --no-sync python scripts/benchmark_foundation.py --data data/V1_01_easy \
+  --checkout /path/to/FoundationVIO --python /path/to/foundation-env/bin/python \
+  --checkpoint /path/to/DA3-SMALL --stride 4 --max-frames 292 --output reports/fvio-01
+~~~
+
+The runner samples cam0 at 5 Hz and keeps high-rate IMU. It undistorts with the original K, prepares the default loader format, inverts T_body_camera for Kalibr, supplies EuRoC noise and transforms the predicted body trajectory back to camera coordinates. It uses scarf.yaml as a starting point, with image stride one inside the child. Incomplete final batches may leave frames without poses. Loop closure is off unless explicitly enabled with --loops (requires CUDA and additional checkpoints). The CLI hashes the local model files and upstream lock as provenance. Record actual child packages separately when departing from the upstream environment.
+
+These trials have different sensors, sampling and initialization from OpenVINS. They must be reported separately. Evaluate in SE(3) to expose scale failures. A completed CLI run does not establish accuracy.
