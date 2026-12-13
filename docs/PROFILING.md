@@ -73,3 +73,9 @@ covers TUM only.
 ## Offline subprocess mode
 
 The neutral runner enables tree profiling for `execution_mode=offline-subprocess`. Use a fresh Linux parent per trial, no unrelated children, and wait for all descendants before returning. CPU totals use self plus the delta of RUSAGE_CHILDREN (including children shorter than a sampling period). Live CPU curves are approximate around exits. RSS sums can count shared pages more than once. Sampled memory can miss short jobs. Child process creation and loading are timed inside finish for batch adapters. The factory duration is reported separately and excluded from throughput. Per-push percentiles measure spooling, never causal tracking. GPU memory is unavailable. The legacy profiler remains parent-only.
+
+On macOS, psutil lacks process I/O counters and CPU affinity. The profiler omits
+those fields when unavailable. Run from a terminal with process inspection access
+for USS and thread sampling. Treat Linux and Mac trials as separate environments.
+If macOS denies child USS, the tree sample retains accessible RSS, CPU and thread
+counts. USS is blank for that sample and its run peak is omitted.

@@ -1,4 +1,4 @@
-"""Linux replay-scoped process metrics and overlapping stage traces."""
+"""Unix replay-scoped process metrics and overlapping stage traces."""
 
 from __future__ import annotations
 
@@ -49,7 +49,9 @@ class ReplayProfiler:
 
             import psutil
         except ImportError as exc:
-            raise RuntimeError("Replay profiling requires Linux and the benchmark extra") from exc
+            raise RuntimeError(
+                "Replay profiling requires psutil, Unix and the benchmark extra"
+            ) from exc
         self._resource = resource
         self._psutil = psutil
         self.process = psutil.Process()
@@ -89,13 +91,21 @@ class ReplayProfiler:
         memory = self.process.memory_full_info()
         cpu = self.process.cpu_times()
         rss, uss, threads = int(memory.rss), int(memory.uss), self.process.num_threads()
+        complete_uss = True
         total = float(cpu.user + cpu.system)
         children = 0
         if self.tree:
             total += cpu.children_user + cpu.children_system
             for process in self.process.children(recursive=True):
                 try:
-                    info = process.memory_full_info()
+                    try:
+                        info = process.memory_full_info()
+                        child_uss = int(info.uss)
+                    except self._psutil.AccessDenied:
+                        info = process.memory_info()
+                        child_uss = 0
+                        complete_uss = False
+                        self.inaccessible += 1
                     times = process.cpu_times()
                     count = process.num_threads()
                 except self._psutil.NoSuchProcess:
@@ -104,7 +114,7 @@ class ReplayProfiler:
                     self.inaccessible += 1
                     continue
                 rss += int(info.rss)
-                uss += int(info.uss)
+                uss += child_uss
                 threads += count
                 total += times.user + times.system + times.children_user + times.children_system
                 children += 1
@@ -113,7 +123,7 @@ class ReplayProfiler:
                 "elapsed_s": time.perf_counter() - self.started,
                 "cpu_time_s": total,
                 "rss_bytes": rss,
-                "uss_bytes": uss,
+                "uss_bytes": uss if complete_uss else None,
                 "threads": threads,
                 **({"descendants": children} if self.tree else {}),
             }
@@ -130,7 +140,7 @@ class ReplayProfiler:
         self.directory.mkdir(parents=True, exist_ok=True)
         self.child_start = self._resource.getrusage(self._resource.RUSAGE_CHILDREN)
         self.usage_start = self._resource.getrusage(self._resource.RUSAGE_SELF)
-        self.io_start = self.process.io_counters()
+        self.io_start = self.process.io_counters() if hasattr(self.process, "io_counters") else None
         self.cgroup_start = _cpu_stat()
         self.started = time.perf_counter()
         self._sample()
@@ -147,7 +157,7 @@ class ReplayProfiler:
             elapsed = time.perf_counter() - self.started
             waited = self._resource.getrusage(self._resource.RUSAGE_CHILDREN)
             usage = self._resource.getrusage(self._resource.RUSAGE_SELF)
-            io = self.process.io_counters()
+            io = self.process.io_counters() if hasattr(self.process, "io_counters") else None
             cgroup = _cpu_stat()
         finally:
             self.stop.set()
@@ -185,21 +195,15 @@ class ReplayProfiler:
             "cpu_percent_p95_sampled": float(np.percentile(utilization, 95)),
             "cpu_percent_peak_sampled": float(utilization.max()),
             "rss_peak_bytes_sampled": max(s["rss_bytes"] for s in self.samples),
-            "uss_peak_bytes_sampled": max(s["uss_bytes"] for s in self.samples),
             "threads_peak_sampled": max(s["threads"] for s in self.samples),
             "minor_page_faults": usage.ru_minflt - self.usage_start.ru_minflt,
             "major_page_faults": usage.ru_majflt - self.usage_start.ru_majflt,
             "voluntary_context_switches": usage.ru_nvcsw - self.usage_start.ru_nvcsw,
             "involuntary_context_switches": usage.ru_nivcsw - self.usage_start.ru_nivcsw,
-            "storage_read_bytes": io.read_bytes - self.io_start.read_bytes,
-            "storage_write_bytes": io.write_bytes - self.io_start.write_bytes,
-            "read_syscalls": io.read_count - self.io_start.read_count,
-            "write_syscalls": io.write_count - self.io_start.write_count,
             "cgroup_cpu_stat_delta": {
                 k: v - self.cgroup_start.get(k, v) for k, v in cgroup.items()
             },
             "cgroup_scope": "container-wide, may include other processes; not host-wide scheduling data",
-            "cpu_affinity_count": len(self.process.cpu_affinity()),
             "wait_environment": {
                 k: os.environ.get(k) for k in ["OMP_WAIT_POLICY", "GOMP_SPINCOUNT", "KMP_BLOCKTIME"]
             },
@@ -209,6 +213,19 @@ class ReplayProfiler:
             "stages": stages,
             "stage_semantics": "Stage times overlap; caller thread CPU excludes native worker CPU",
         }
+        if all(s["uss_bytes"] is not None for s in self.samples):
+            self.summary["uss_peak_bytes_sampled"] = max(s["uss_bytes"] for s in self.samples)
+        if io is not None and self.io_start is not None:
+            self.summary.update(
+                {
+                    "storage_read_bytes": io.read_bytes - self.io_start.read_bytes,
+                    "storage_write_bytes": io.write_bytes - self.io_start.write_bytes,
+                    "read_syscalls": io.read_count - self.io_start.read_count,
+                    "write_syscalls": io.write_count - self.io_start.write_count,
+                }
+            )
+        if hasattr(self.process, "cpu_affinity"):
+            self.summary["cpu_affinity_count"] = len(self.process.cpu_affinity())
         if self.tree:
             self.summary.update(
                 {

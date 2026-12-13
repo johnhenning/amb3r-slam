@@ -33,9 +33,10 @@ def resource_history(path: Path) -> Iterator[dict[str, float]]:
             values = {
                 "replay/seconds": elapsed,
                 "resources/rss_mib": float(row["rss_bytes"]) / 2**20,
-                "resources/uss_mib": float(row["uss_bytes"]) / 2**20,
                 "resources/threads": float(row["threads"]),
             }
+            if row.get("uss_bytes"):
+                values["resources/uss_mib"] = float(row["uss_bytes"]) / 2**20
             if row.get("descendants"):
                 values["resources/descendants"] = float(row["descendants"])
             if previous is not None and elapsed > previous[0] and cpu >= previous[1]:
