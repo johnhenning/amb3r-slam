@@ -187,3 +187,29 @@ def test_reject_and_recover(tmp_path: Path) -> None:
         stream.push(_frame(6))
         with pytest.raises(RuntimeError, match="recovery worker failed"):
             stream.drain()
+
+
+@pytest.mark.parametrize("provider", ["overlap", "flow"])
+def test_injected_native_session(tmp_path: Path, provider: str) -> None:
+    from contextlib import ExitStack
+
+    from slam_lab import pipeline
+    from slam_lab.profiling import ReplayProfiler
+
+    if not (library := os.getenv("SLAM_TRACKER")):
+        pytest.skip("Set SLAM_TRACKER to the compiled OpenCV tracker")
+    tracker = NativeTracker(Path(library))
+    factory = {"overlap": pipeline.overlap, "flow": pipeline.flow}[provider]
+    with (
+        ReplayProfiler(tmp_path / "profile") as profile,
+        SlamSystem(OracleModel(), OracleModel(), tmp_path / "system") as core,
+        ExitStack() as stack,
+    ):
+        session = factory(tracker, 2).open(core, profile, stack)
+        for i in range(5):
+            session.stream.push(_frame(i))
+        session.drain()
+    session.save(tmp_path)
+    assert (tmp_path / "keyframes.json").is_file()
+    assert (tmp_path / "learned_waits.csv").is_file() == (provider == "flow")
+    assert len(session.stream.trajectory()) == 5

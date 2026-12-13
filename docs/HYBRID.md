@@ -109,3 +109,50 @@ original release, start of consumption after decode and online pose readiness.
 Compare release-to-ready across variants. Service time alone excludes decode
 in this mode. `ingress.json` includes accepted and delivered counts, maximum
 queue occupancy and full-send retries. This path copies payloads.
+
+### Compose a replay
+
+`scripts/benchmark_tum.py --pipeline NAME` selects a complete replay policy.
+The CLI keeps separate parameters for the library path, key interval, model
+and graph configuration. Every run records the resolved component names
+in `results.json`. Existing flags are accepted through a single compatibility
+adapter. Combining legacy mode flags with a preset raises an error.
+
+| Name | Tracking | Release | RGB |
+| --- | --- | --- | --- |
+| dense | Learned | Immediate | Inline |
+| paced | Learned | Python timestamps | Inline |
+| sparse | Direct key, serial | Immediate | Inline |
+| overlap | Direct key, worker | Immediate | Inline |
+| native-overlap | Direct key, worker | C++ timestamps | Inline |
+| native-flow | Chained flow, worker | C++ timestamps | Inline |
+| native-flow-rust | Chained flow, worker | C++ timestamps | Rust FIFO |
+
+For Python callers, pass a `Pipeline` as the `pipeline=` keyword of
+`run_tum_sequence`. For example, isolate release scheduling with two
+configurations built from one tracker. Each trial still gets its own
+worker, model instances, output directory and timing origin.
+
+```python
+from dataclasses import replace
+from pathlib import Path
+
+from slam_lab.hybrid import NativeTracker
+from slam_lab.pipeline import PYTHON, Pipeline, flow, native_release
+
+tracker = NativeTracker(Path("track.so"))
+python_release = Pipeline(tracking=flow(tracker, 16), release=PYTHON)
+cpp_release = replace(python_release, release=native_release())
+```
+
+To add a component, supply a named factory directly to the constructor.
+A `Tracking` factory receives the fresh SLAM core, profiler and cleanup
+stack, returning a `Session`. Register cleanup on that stack. Successful
+replays drain before cleanup and persist diagnostics after closing the core.
+A `Release` binds the monotonic epoch to a dispatcher that calls indices in
+order at the requested nanosecond offsets. An `Ingress` invokes that
+dispatcher and delivers ordered RGB arrays plus absolute callback start
+times from the same clock. It can return channel counters for ingestion
+diagnostics. Implementations must join producers on failure. Use unique
+component names for experiment tracking. Private native packages are
+required only for the providers that use them.

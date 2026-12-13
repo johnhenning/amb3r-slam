@@ -13,16 +13,13 @@ import json
 import math
 import platform
 import time
-from collections.abc import Callable, Sequence
-from concurrent.futures import ThreadPoolExecutor
+from collections.abc import Sequence
 from contextlib import ExitStack
 from dataclasses import asdict
-from importlib import import_module
 from importlib.metadata import version
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
 
 from .backend import BackendUpdate, SlamConfig
 from .contracts import Array, BenchmarkEnvironment, BenchmarkResult, JsonObject, PathLike
@@ -35,7 +32,8 @@ from .evaluation import (
     write_tum,
 )
 from .gpu import Sampler
-from .hybrid import AsyncHybrid, FlowChain, Hybrid, NativeTracker
+from .hybrid import NativeTracker
+from .pipeline import Pipeline, resolve
 from .profiling import ReplayProfiler
 from .runtime import SlamSystem
 from .types import Frame, GeometryModel, Reconstruction
@@ -209,6 +207,8 @@ def run_tum_sequence(
     native_schedule: bool = False,
     async_flow: bool = False,
     rust_rgb: bool = False,
+    *,
+    pipeline: Pipeline | None = None,
 ) -> BenchmarkResult:
     """Run one sequence; preserve raw trajectories, timing, and evaluation metadata.
 
@@ -216,13 +216,17 @@ def run_tum_sequence(
     frame persistence (only keyframes for hybrid), mapping, optimization, and final backend flush are included.
     Select asynchronous=False for repeatable sequential correction scheduling.
     """
-    if rust_rgb and not native_schedule:
-        raise ValueError("Rust RGB requires the native release scheduler")
-    if native_schedule and not paced:
-        raise ValueError("Native release scheduling requires paced replay")
-    if async_flow and (tracker is None or not overlap_keys):
-        raise ValueError("Async flow requires native tracking and key overlap")
-    scheduler = import_module("robotics_runtime") if native_schedule else None
+    plan = resolve(
+        pipeline,
+        tracker,
+        keyframe_interval,
+        paced=paced,
+        native_schedule=native_schedule,
+        overlap_keys=overlap_keys,
+        async_flow=async_flow,
+        rust_rgb=rust_rgb,
+    )
+    paced = plan.release.paced
     directory, output = Path(directory), Path(output)
     if output.exists():
         raise FileExistsError(f"Refusing to overwrite benchmark: {output}")
@@ -249,28 +253,8 @@ def run_tum_sequence(
         ):
             system.frontend.model = _TimedModel(profile, "frontend.inference", frontend)
             system.backend.model = _TimedModel(profile, "backend.inference", backend)
-            if overlap_keys and tracker is None:
-                raise ValueError("Key overlap requires a native tracker")
-            worker = (
-                resources.enter_context(ThreadPoolExecutor(max_workers=1)) if overlap_keys else None
-            )
-            stream: SlamSystem | Hybrid
-            if tracker is None:
-                stream = system
-            elif async_flow:
-                assert worker is not None
-
-                def chain(rgb: Array, depth: Array, k: Array) -> Callable[[Array], Array | None]:
-                    assert tracker is not None
-                    return profile.wrap("sparse.flow", FlowChain(tracker, rgb, depth, k))
-
-                stream = AsyncHybrid(
-                    system, keyframe_interval, profile.wrap("sparse.pnp", tracker), worker, chain
-                )
-            else:
-                stream = Hybrid(
-                    system, keyframe_interval, profile.wrap("sparse.pnp", tracker), worker
-                )
+            session = plan.tracking.open(system, profile, resources)
+            stream = session.stream
             apply_update = system._apply
 
             def record_correction(update: BackendUpdate) -> None:
@@ -293,65 +277,51 @@ def run_tum_sequence(
                 "graph.optimize", system.backend.graph.optimize
             )
             ready: list[float] = []
-            events = []
             dispatched: list[float] = []
+            offsets = [math.ceil((t - samples[0][0]) * 1e9) for t, _ in samples]
+            paths = [p for _, p in samples]
             origin = time.perf_counter()
 
-            ingress: dict[str, int] = {}
-
-            def process(index: int, rgb: Array | None = None) -> None:
-                timestamp, path = samples[index]
-                if paced and scheduler is None:
-                    release = timestamp - samples[0][0]
-                    while (remaining := release - (time.perf_counter() - origin)) > 0:
-                        time.sleep(remaining)
+            def process(index: int, rgb: Array, started_at: float) -> None:
+                if index != stream.count or not 0 <= index < len(samples):
+                    raise RuntimeError("Reordered frame delivery")
+                timestamp = samples[index][0]
                 if paced:
-                    dispatched.append(time.perf_counter() - origin)
-                if rgb is None:
-                    with Image.open(path) as image:
-                        rgb = np.array(image.convert("RGB"))
+                    if (
+                        not offsets[index] * 1e-9 - 1e-9
+                        <= started_at - origin
+                        <= time.perf_counter() - origin
+                    ):
+                        raise RuntimeError("Invalid or early callback start")
+                    dispatched.append(started_at - origin)
                 stream.push(Frame(index, timestamp, rgb))
                 if paced:
                     ready.append(time.perf_counter() - origin)
                 if index % 10 == 0:
                     print(f"{directory.name}: {index + 1}/{len(samples)}", flush=True)
 
-            if scheduler is None:
-                for index in range(len(samples)):
-                    process(index)
-            else:
-                offsets = [math.ceil((t - samples[0][0]) * 1e9) for t, _ in samples]
-                if rust_rgb:
-                    from .ingress import pipe_rgb
-
-                    events, ingress = pipe_rgb(
-                        [p for _, p in samples], offsets, scheduler.replay, process, origin
-                    )
-                else:
-                    events = scheduler.replay(offsets, process)
-                if len(ready) != len(samples) or [e.index for e in events] != list(
-                    range(len(samples))
-                ):
-                    raise RuntimeError("Incomplete or reordered scheduler trace")
+            events, ingress = plan.ingress.deliver(
+                paths, offsets, plan.release.bind(origin), process, origin
+            )
+            if stream.count != len(samples) or (paced and len(ready) != len(samples)):
+                raise RuntimeError("Incomplete frame delivery")
+            if events and (
+                len(events) != len(samples)
+                or [e.index for e in events if not e.dropped] != list(range(len(samples)))
+            ):
+                raise RuntimeError("Incomplete or reordered scheduler trace")
             last_push = time.perf_counter()
-            if isinstance(stream, Hybrid):
-                stream.drain()
+            session.drain()
         ended = time.perf_counter()
         elapsed = ended - started
-    if scheduler is not None:
+    if events:
         with (output / "dispatch.csv").open("w", newline="") as f:
             writer = csv.writer(f)
             writer.writerow(events[0]._fields)
             writer.writerows(events)
-    if rust_rgb:
+    if ingress:
         (output / "ingress.json").write_text(json.dumps(ingress, indent=2))
-    if isinstance(stream, AsyncHybrid):
-        with (output / "learned_waits.csv").open("w", newline="") as f:
-            writer = csv.writer(f)
-            writer.writerow(("frame", "reason", "wait_ms"))
-            writer.writerows(stream.waits)
-    if isinstance(stream, Hybrid):
-        (output / "keyframes.json").write_text(json.dumps(stream.keys))
+    session.save(output)
     (output / "corrections.json").write_text(json.dumps(corrections, indent=2))
     write_tum(output / "trajectory.tum", stream.timestamps, stream.trajectory())
     write_tum(output / "trajectory_online.tum", stream.timestamps, np.stack(stream.online_poses))
@@ -369,8 +339,7 @@ def run_tum_sequence(
     # Useful denominator for sampled replay, separate from dense GT coverage.
     matched = metrics["corrected"]["matched_poses"]
     statistics = stream.statistics()
-    if rust_rgb:
-        statistics["rust_rgb"] = True
+    plan.ingress.annotate(statistics)
     statistics["push_latency_ms_p99"] = float(np.percentile(stream.latencies, 99))
     statistics["final_drain_s"] = ended - last_push
     statistics["realtime_factor"] = (samples[-1][0] - samples[0][0]) / elapsed
@@ -383,7 +352,7 @@ def run_tum_sequence(
             header="release_s,callback_start_s,online_ready_s",
             comments="",
         )
-        statistics["release_scheduler"] = "native" if native_schedule else "python"
+        statistics["release_scheduler"] = plan.release.name
         statistics.update(
             **deadline_metrics(
                 np.array(stream.timestamps), np.array(ready), output / "deadlines.csv"
@@ -394,6 +363,7 @@ def run_tum_sequence(
         statistics["device_energy_j_per_frame"] = energy / stream.count
     statistics.update(replay_elapsed_s=elapsed, end_to_end_fps=stream.count / elapsed)
     result: BenchmarkResult = {
+        "pipeline": plan.components(),
         "sequence": directory.name,
         "source_rgb_frames": source_count,
         "sampled_frames": len(samples),
