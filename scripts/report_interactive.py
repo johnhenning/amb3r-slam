@@ -1,4 +1,4 @@
-"""Build a self-contained Plotly comparison from completed, matched TUM runs."""
+"""Build a self-contained Plotly comparison from completed, matched calibrated or TUM runs."""
 
 from __future__ import annotations
 
@@ -27,7 +27,38 @@ def report(root: Path, output: Path) -> None:
             raise ValueError(f"Comparison requires matching {key}")
     if any(r["config"] != results[0]["config"] for r in results):
         raise ValueError("Comparison requires matching SLAM configuration")
-    environments = [json.loads((p.parent.parent / "environment.json").read_text()) for p in paths]
+    for key in (
+        "protocol",
+        "measurement_scope",
+        "latency_kind",
+        "approach",
+        "approach_revision",
+        "anchor",
+        "sensor_kinds",
+    ):
+        if any(r.get(key) != results[0].get(key) for r in results):
+            raise ValueError(f"Comparison requires matching {key}")
+
+    def environment(p: Path) -> Path:
+        local = p.parent / "environment.json"
+        return local if local.is_file() else p.parent.parent / "environment.json"
+
+    environments = [json.loads(environment(p).read_text()) for p in paths]
+    first = results[0]
+    label_key = "final" if "final" in first["metrics"] else "corrected"
+    alignment = first["metrics"][label_key]["alignment"]
+    scope = first.get(
+        "measurement_scope", "Legacy in-process replay including construction and final drain"
+    )
+    kind = first.get("latency_kind", "push")
+    if any(r["metrics"][label_key]["alignment"] != alignment for r in results):
+        raise ValueError("Comparison requires matching alignment")
+    if any(
+        (e.get("cpu"), e.get("platform"))
+        != (environments[0].get("cpu"), environments[0].get("platform"))
+        for e in environments
+    ):
+        raise ValueError("Comparison requires matching hardware")
     for key in ("checkpoint_hashes", "resolution", "torch_threads", "sources"):
         if any(e.get(key) != environments[0].get(key) for e in environments):
             raise ValueError(f"Comparison requires matching {key}")
@@ -43,7 +74,7 @@ def report(root: Path, output: Path) -> None:
     comparison = make_subplots(
         rows=1,
         cols=4,
-        subplot_titles=("Replay seconds", "CPU core-seconds", "Peak RSS MiB", "Corrected ATE m"),
+        subplot_titles=("Replay seconds", "CPU core-seconds", "Peak RSS MiB", "Final ATE m"),
     )
     rows = []
     colors = ["#2563eb", "#d97706", "#059669", "#9333ea"]
@@ -61,21 +92,31 @@ def report(root: Path, output: Path) -> None:
     )
     for i, (path, result) in enumerate(zip(paths, results, strict=True)):
         directory = path.parent
-        name = directory.parent.name
+        name = directory.name if "approach" in result else directory.parent.name
         color = colors[i % len(colors)]
         profile = json.loads((directory / "profile/summary.json").read_text())
         for label, filename, dash in [
-            ("corrected", "trajectory.tum", "solid"),
+            (label_key, "trajectory.tum", "solid"),
             ("online", "trajectory_online.tum", "dash"),
         ]:
             if not (directory / filename).is_file():
                 continue
-            measured = evaluate(directory / "reference.tum", directory / filename)
+            saved = result["metrics"][label]
+            if saved["alignment"] != alignment:
+                raise ValueError("Inconsistent trajectory alignment")
+            tol = saved["timestamp_tolerance_s"]
+            measured = evaluate(
+                directory / "reference.tum",
+                directory / filename,
+                alignment,
+                tol,
+                saved["rpe_delta_frames"],
+            )
             expected = result["metrics"][label]["ate_rmse_m"]
             if not np.isclose(measured["ate_rmse_m"], expected, rtol=1e-7, atol=1e-9):
                 raise ValueError(f"Saved metrics disagree with trajectory: {path}")
             times, _, aligned, error = trajectory_diagnostics(
-                directory / "reference.tum", directory / filename
+                directory / "reference.tum", directory / filename, tol, alignment=alignment
             )
             title = f"{name} · {label}"
             elapsed = times - reference_times[0]
@@ -123,7 +164,7 @@ def report(root: Path, output: Path) -> None:
             result["statistics"]["replay_elapsed_s"],
             profile["cpu_total_s"],
             profile["rss_peak_bytes_sampled"] / 2**20,
-            result["metrics"]["corrected"]["ate_rmse_m"],
+            result["metrics"][label_key]["ate_rmse_m"],
         ]
         for col, value in enumerate(values, start=1):
             comparison.add_trace(
@@ -136,7 +177,10 @@ def report(root: Path, output: Path) -> None:
             + html.escape(name)
             + "</td>"
             + "".join(f"<td>{v:,.3f}</td>" for v in values)
-            + f"<td>{result['statistics'].get('tracking_scale_retries', 0)}</td></tr>"
+            + f"<td>{result['metrics'][label_key]['rpe_translation_rmse_m']:.4f}</td>"
+            + f"<td>{len(read_tum(directory / 'trajectory.tum')[0])} / {result['sampled_frames']}</td>"
+            + f"<td>{result['metrics'][label_key]['matched_poses']}</td>"
+            + f"<td>{result['statistics'].get('tracking_scale_retries', '—')}</td></tr>"
         )
     trajectory.update_layout(
         scene={
@@ -156,7 +200,7 @@ def report(root: Path, output: Path) -> None:
         ("Trajectory: rotate and zoom", trajectory),
         ("Trajectory error", errors),
         ("CPU and memory", resources),
-        ("Tracking latency", latency),
+        (f"{kind.capitalize()} latency", latency),
     ]
     sections = []
     for i, (title, figure) in enumerate(figures):
@@ -178,13 +222,13 @@ def report(root: Path, output: Path) -> None:
 <style>body{font:16px system-ui;margin:24px auto;max-width:1300px;padding:0 16px;color:#17243b}
 table{border-collapse:collapse;width:100%}td,th{padding:10px;text-align:left;border-bottom:1px solid #ddd}
 .note{background:#eff6ff;padding:16px;border-radius:8px}</style></head><body>
-<h1>SLAM · SEQUENCE_LABEL</h1><p class="note">Recorded RGB replays. Individual trials are shown;
-this is not a variance estimate or a real-time claim.
-Each trajectory has its own full-trajectory Sim(3) alignment, which removes global scale error.
-Replay excludes model download/loading. CPU and RAM cover the replay process; memory peaks are sampled.
-Hover for values, drag to zoom, rotate the 3D plot, and click legends to toggle series.</p>
-<table><tr><th>Run</th><th>Replay s</th><th>CPU core-s</th><th>Peak RSS MiB</th><th>Corrected ATE m</th><th>Scale retries</th></tr>"""
-    body = body.replace("SEQUENCE_LABEL", html.escape(results[0]["sequence"]))
+<h1>RUN_LABEL</h1><p class="note">SCOPE_LABEL</p>
+<table><tr><th>Run</th><th>Replay s</th><th>CPU core-s</th><th>Peak RSS MiB</th><th>Final ATE m</th><th>RPE m</th><th>Estimated / input</th><th>Matched</th><th>Scale retries</th></tr>"""
+    title = f"{first.get('approach', 'amb3r-slam')} · {first['sequence']} · {alignment.upper()}"
+    note = f"{first.get('protocol', 'legacy RGB')} · {scope}. Memory peaks are sampled. Latency measures {kind}. ATE and translation RPE are RMSE. Each row is one trial."
+    if kind == "spooling":
+        note += " CPU includes reaped child processes. Spooling excludes inference."
+    body = body.replace("RUN_LABEL", html.escape(title)).replace("SCOPE_LABEL", html.escape(note))
     body += "".join(rows) + "</table>" + "".join(sections)
     body += "<p>Metrics recomputed from saved trajectories. W&B destination: jlh15/slam.</p></body></html>"
     output.write_text(body)

@@ -79,13 +79,17 @@ def tum_rgb_samples(
 
 
 def trajectory_diagnostics(
-    reference_path: PathLike, estimate_path: PathLike, tolerance: float = 0.02
+    reference_path: PathLike,
+    estimate_path: PathLike,
+    tolerance: float = 0.02,
+    *,
+    alignment: str = "sim3",
 ) -> tuple[Array, Array, Array, Array]:
     """Return independently aligned matched trajectories and per-pose errors."""
     tr, reference = read_tum(reference_path)
     te, estimate = read_tum(estimate_path)
     ir, ie = associate(tr, te, tolerance)
-    aligned, _ = align_trajectory(estimate[ie], reference[ir], "sim3")
+    aligned, _ = align_trajectory(estimate[ie], reference[ir], alignment)
     errors = np.linalg.norm(aligned[:, :3, 3] - reference[ir, :3, 3], axis=1)
     return te[ie], reference[ir], aligned, errors
 
