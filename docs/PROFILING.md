@@ -97,3 +97,16 @@ device work. Avoid shared GPUs. Unsupported power yields no energy estimate.
 W&B and Plotly use recorded samples. Sim(3) stays primary. Additional SE(3)
 scores expose scale error without fitting it away. Do not pool device types,
 warm-up policies, checkpoints or sampling configurations.
+
+## Experimental batched graph
+
+Pass --batched-graph to benchmark_tum.py or set batched_graph in SlamConfig.
+The default scalar solver remains available for comparison. Each solve
+snapshots graph arrays and evaluates all edge residuals together. The
+translation Jacobian acts along the rotation axis and in its normal plane
+using the integral of the scaled rotation. Bounds, sparse finite differences,
+gauge, baseline whitening, iteration limits, graph schedule and block Huber
+loss are unchanged. Roundoff and concurrent scheduling can change results.
+Measure accuracy and coverage alongside speed. Use sampled source duration
+divided by complete replay time for an offline real-time factor. A factor
+above one cannot guarantee individual pose deadlines or safe robot control.

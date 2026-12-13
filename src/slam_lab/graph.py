@@ -11,6 +11,7 @@ from scipy.sparse import lil_matrix
 
 from .contracts import Array, GraphReport
 from .geometry import Sim3
+from .graph_batch import GraphObjective
 
 
 @dataclass
@@ -29,7 +30,9 @@ class PoseGraph:
         huber: float = 1.0,
         baseline_floor: float = 0.1,
         whiten: bool = True,
+        batched: bool = False,
     ) -> None:
+        self.batched = batched
         self.nodes: list[Sim3] = []
         self.edges: list[Edge] = []
         self.metric, self.huber = metric, huber
@@ -81,9 +84,11 @@ class PoseGraph:
                 if j:
                     sparsity[7 * k : 7 * k + 7, dof * (j - 1) : dof * j] = 1
         x = np.zeros(n)
-        before = float(residual(x) @ residual(x))
+        objective = GraphObjective(self) if self.batched else residual
+        initial = objective(x)
+        before = float(initial @ initial)
         result = least_squares(
-            residual,
+            objective,
             x,
             jac_sparsity=sparsity.tocsr(),
             max_nfev=max_nfev,
