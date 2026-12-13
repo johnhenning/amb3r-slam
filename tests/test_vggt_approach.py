@@ -157,3 +157,24 @@ def test_candidate_is_not_a_verified_closure(tmp_path: Path) -> None:
     assert read_diagnostics(log) == dict(
         keyframes=56, submaps=5, retrieval_candidates=2, rejected_by_match_ratio=1, loop_closures=1
     )
+
+
+@pytest.mark.parametrize("level", [0, 6])
+def test_lossless_spool(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, level: int) -> None:
+    import sys
+
+    from PIL import Image
+
+    from slam_lab.types import Frame
+    from slam_lab.vggt_approach import create
+
+    monkeypatch.setattr("slam_lab.vggt_approach.verify_checkout", lambda *_: None)
+    config = dict(checkout=str(tmp_path), python=sys.executable, png_compression=level)
+    method = create(tmp_path / "run", config)
+    rgb = np.random.default_rng(0).integers(0, 256, (128, 128, 3), np.uint8)
+    method.push(Frame(0, 0.0, rgb))
+    method.close()
+    with Image.open(method.images / "000000000.png") as image:
+        np.testing.assert_array_equal(np.asarray(image), rgb)
+    with pytest.raises(ValueError):
+        create(tmp_path / "bad", dict(config, png_compression=10))

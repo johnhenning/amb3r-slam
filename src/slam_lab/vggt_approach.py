@@ -84,6 +84,7 @@ class VggtReplayApproach:
         submap_size: int = 16,
         max_loops: int = 1,
         min_disparity: float = 50,
+        png_compression: int = 6,
     ) -> None:
         self.output = output.resolve()
         self.checkout = checkout.resolve(strict=True)
@@ -93,9 +94,11 @@ class VggtReplayApproach:
             raise FileNotFoundError(self.python)
         self.diagnostics: JsonObject = {}
         self.timeout = timeout
+        self.png_compression = png_compression
         if (
             not np.isfinite([timeout, min_disparity]).all()
             or timeout <= 0
+            or not 0 <= png_compression <= 9
             or submap_size < 2
             or max_loops not in (0, 1)
             or min_disparity < 0
@@ -149,7 +152,9 @@ class VggtReplayApproach:
             raise ValueError("Expected strictly increasing timestamps")
         if frame.rgb.dtype != np.uint8 or frame.rgb.ndim != 3 or frame.rgb.shape[-1] != 3:
             raise ValueError("Expected uint8 RGB")
-        Image.fromarray(frame.rgb).save(self.images / f"{frame.index:09d}.png")
+        Image.fromarray(frame.rgb).save(
+            self.images / f"{frame.index:09d}.png", compress_level=self.png_compression
+        )
         self.timestamps.append(frame.timestamp)
 
     def finish(self) -> Trajectory:
@@ -196,6 +201,7 @@ def create(output: Path, config: JsonObject) -> VggtReplayApproach:
         cpu_checkpoint=Path(str(config["cpu_checkpoint"])) if "cpu_checkpoint" in config else None,
         spark_checkout=Path(str(config["spark_checkout"])) if "spark_checkout" in config else None,
         timeout=float(str(config.get("timeout", 3600))),
+        png_compression=int(str(config.get("png_compression", 6))),
         submap_size=int(str(config.get("submap_size", 16))),
         max_loops=int(str(config.get("max_loops", 1))),
         min_disparity=float(str(config.get("min_disparity", 50))),
