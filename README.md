@@ -1,5 +1,9 @@
 # Amber SLAM
 
+This library supports SLAM and state-estimation experiments with [calibrated sensor streams](docs/APPROACHES.md), [inertial and GNSS estimation](docs/INERTIAL.md), [visual-inertial methods](docs/EUROC.md), [VGGT-SLAM](docs/VGGT_REPLAY.md), [LiDAR](docs/LIDAR.md) and [event cameras](docs/EVENTS.md). Start with the [method status table](docs/METHOD_ROADMAP.md) and [measured results](docs/VERIFICATION.md).
+
+## Original AMB3R implementation
+
 An independent Python implementation of the **AMB3R-SLAM system design**, using
 **Depth Anything 3 checkpoints** for the initial frontend and backend. The
 repository includes replay/live capture, evaluation, experimental training,

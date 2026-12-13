@@ -2,8 +2,7 @@
 
 `amber_slam.experiments.run_experiment` is an additive, method-neutral Python API.
 The existing AMB3R benchmark and its detailed stage/correction traces are unchanged.
-This initial protocol supports **in-process monocular RGB**, TUM timestamps and
-Sim(3) evaluation. It is not yet a stereo, RGB-D, IMU or subprocess benchmark.
+Use this API for monocular RGB, TUM timestamps and Sim(3) evaluation. For asynchronous calibrated observations use run_sensors below. Both support in-process and offline subprocess execution.
 
 Implement `SlamApproach`: `push(Frame)`, `finish() -> Trajectory`, `close()`.
 The factory receives only an output path, not the dataset or ground truth.
@@ -56,9 +55,7 @@ factory. Use a new output directory and a fresh CLI process for each repeat.
 Dataset/model downloads and hosted uploads are never implicitly requested by the
 runner; a custom factory is responsible for its own setup behavior.
 
-Model construction/downloads are excluded from replay. RGB decode, pushes and
-final drain are included. Profile CPU/RSS/USS are process-wide; child processes
-and GPU memory are not measured. Run one trial per fresh process, pin source and
+Factory construction is excluded from replay. RGB decode, pushes and final drain are included. Offline subprocess trials include loading inside finish and [measure the process tree](PROFILING.md). GPU memory is unavailable. Run one trial per fresh process, pin source and
 checkpoint hashes, alternate method order, and repeat trials. Match input hashes,
 hardware, sensor inputs, alignment and sampling before comparing results. Compare
 accuracy alongside estimate coverage. Do not mix these setup-excluding timings
@@ -69,8 +66,7 @@ Export with `scripts/export_wandb.py reports/trial-001 --project amb3r-slam`;
 offline is the default. Add `--mode online --entity YOUR_ENTITY` and provide
 `WANDB_API_KEY` through the environment for upload. Never commit credentials.
 The dashboard records approach/revision/protocol and accepts methods without
-DA3 metadata, online trajectories or diagnostic images. This API emits a final
-trajectory only; it does not mislabel final estimates as online estimates.
+DA3 metadata, online trajectories or diagnostic images. Provide a separate online Trajectory only for causal estimates. The evaluator always scores the returned final trajectory.
 
 ## Calibrated packet replay
 

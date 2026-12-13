@@ -61,9 +61,9 @@ Test sequential and concurrent modes when touching these boundaries.
 
 ## Experiment contracts
 
-The neutral interface currently supports in-process monocular RGB with TUM-style
-timestamps and Sim(3) evaluation. It is not yet a stereo, depth, IMU, subprocess
-or GPU profiler. No second production SLAM method is bundled.
+Use experiments.run_experiment for monocular RGB and sensor_experiment.run_sensors
+for calibrated streams. See docs/METHOD_ROADMAP.md for tested adapter scope.
+External checkouts and checkpoints are separately provisioned.
 
 An adapter implements `push`, `finish` and idempotent `close`. `finish` drains
 all work; cleanup must preserve the original exception. Return ordered original
@@ -76,10 +76,10 @@ Compare the same hardware, inputs, sampling, configuration and alignment. Separa
 online from corrected trajectories and accuracy from coverage. Repeat and alternate
 trial order before making claims about variance or speedup. One run is descriptive.
 
-Replay excludes model download/loading and upload. The neutral runner also excludes
-SLAM-state construction, unlike the legacy runner. Do not mix their timings without
-reconciling scope. CPU 100% means one core; memory peaks are sampled. Current process
-profiling excludes subprocess/GPU accounting. Stage times overlap and are not additive.
+Replay excludes downloads, uploads and neutral factory construction. Offline
+subprocess trials include model loading in finish. Do not mix their timings without
+reconciling scope. CPU 100% means one core; memory peaks are sampled. Offline process-tree
+profiling includes waited children. GPU memory is unavailable. Stage times overlap and are not additive.
 
 ## Results and credentials
 
