@@ -15,7 +15,8 @@ from .types import Frame
 
 class NativeTracker:
     def __init__(self, library: Path) -> None:
-        self.track = ct.CDLL(str(library.resolve())).track_rgb
+        self.library = ct.CDLL(str(library.resolve()))
+        self.track = self.library.track_rgb
         ptr = np.ctypeslib.ndpointer
         rgb = ptr(np.uint8, ndim=3, flags="C_CONTIGUOUS")
         matrix = ptr(np.float64, ndim=2, flags="C_CONTIGUOUS")
@@ -43,8 +44,19 @@ class NativeTracker:
             or not depth.size
         ):
             raise ValueError("Invalid RGB, depth or calibration shape")
+        return self._solve(key, image, depth, k, self.track)
+
+    def _solve(
+        self,
+        key: Array,
+        image: Array,
+        depth: Array,
+        k: Array,
+        solve: Callable[..., int],
+        *state: object,
+    ) -> Array | None:
         pose = np.eye(4)
-        n = self.track(
+        n = solve(
             np.ascontiguousarray(key),
             np.ascontiguousarray(image),
             *image.shape[:2],
@@ -52,10 +64,48 @@ class NativeTracker:
             *depth.shape,
             np.ascontiguousarray(k, np.float64),
             pose,
+            *state,
         )
         if n < 0:
             raise RuntimeError("Native tracking failed")
         return pose if n else None
+
+
+class FlowChain:
+    """One learned anchor, one previous RGB and bounded native feature state."""
+
+    def __init__(self, tracker: NativeTracker, key: Array, depth: Array, k: Array) -> None:
+        self.tracker = tracker
+        self.previous = key
+        self.depth = depth
+        self.k = k
+        self.points = np.zeros((300, 4), np.float32)
+        self.count = ct.c_int()
+        self.solve = tracker.library.track_flow
+        self.solve.argtypes = [
+            *tracker.track.argtypes,
+            np.ctypeslib.ndpointer(np.float32, shape=(300, 4), flags="C_CONTIGUOUS"),
+            ct.POINTER(ct.c_int),
+        ]
+        self.solve.restype = ct.c_int
+
+    def __call__(self, image: Array) -> Array | None:
+        if (
+            image.ndim != 3
+            or image.shape[2] != 3
+            or image.shape != self.previous.shape
+            or not image.size
+            or self.depth.ndim != 2
+            or not self.depth.size
+            or self.k.shape != (3, 3)
+        ):
+            raise ValueError("Invalid flow inputs")
+        relative = self.tracker._solve(
+            self.previous, image, self.depth, self.k, self.solve, self.points, ct.byref(self.count)
+        )
+        if relative is not None:
+            self.previous = image
+        return relative
 
 
 class Hybrid:

@@ -24,3 +24,9 @@ jobs:
       - run: uv run --no-sync slam-lab export runs/smoke_training/last.pt runs/smoke_training/model.onnx
         env:
           OMP_NUM_THREADS: '2'
+      - name: Exercise native tracking against system OpenCV
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install --no-install-recommends -y libopencv-video-dev libopencv-calib3d-dev
+          sh native/build.sh "$PWD/track.so"
+          SLAM_TRACKER="$PWD/track.so" uv run --no-sync pytest -q tests/test_hybrid.py
