@@ -18,11 +18,12 @@ def main() -> None:
     for key in ("data", "output", "checkout", "python", "checkpoint"):
         parser.add_argument("--" + key, type=Path, required=True)
     parser.add_argument("--loops", action="store_true")
+    parser.add_argument("--start-frame", type=int, default=0)
     parser.add_argument("--max-frames", type=int)
     parser.add_argument("--stride", type=int, default=4)
     args = parser.parse_args()
     cv2.setNumThreads(1)
-    data = Euroc(args.data, False, args.max_frames)
+    data = Euroc(args.data, False, args.max_frames, start_frame=args.start_frame)
     hashes = {
         name: sha256_file(args.checkpoint / name) for name in ("config.json", "model.safetensors")
     }
@@ -44,6 +45,7 @@ def main() -> None:
         revision=FoundationVIO.revision,
         config={
             "loops": args.loops,
+            "start_frame": args.start_frame,
             "max_frames": args.max_frames,
             "sampling_stride": args.stride,
             "imu_noise": data.noise,
@@ -55,7 +57,7 @@ def main() -> None:
                 for p in [
                     Path(__file__),
                     args.checkout / "pixi.lock",
-                    *Path("src/amber_slam").glob("*.py"),
+                    *(Path(__file__).resolve().parents[1] / "src/amber_slam").glob("*.py"),
                 ]
             },
         },

@@ -36,7 +36,17 @@ def camera(path: Path, right: Calibration | None = None) -> Calibration:
 
 
 class Euroc:
-    def __init__(self, directory: Path, stereo: bool = True, max_frames: int | None = None) -> None:
+    def __init__(
+        self,
+        directory: Path,
+        stereo: bool = True,
+        max_frames: int | None = None,
+        *,
+        start_frame: int = 0,
+    ) -> None:
+        if start_frame < 0:
+            raise ValueError("Negative start frame")
+        self.start_frame = start_frame
         self.root = directory / "mav0"
         self.maximum = max_frames
         self.stereo = stereo
@@ -60,9 +70,10 @@ class Euroc:
         }
         if not np.allclose(self.rig["imu"].body_from_sensor, np.eye(4)):
             raise ValueError("EuRoC bridge requires body = IMU")
-        self.frames = list(rows(self.root / "cam0/data.csv"))[:max_frames]
+        self.frames = list(rows(self.root / "cam0/data.csv"))[start_frame:][:max_frames]
         if not self.frames or (
-            stereo and self.frames != list(rows(self.root / "cam1/data.csv"))[:max_frames]
+            stereo
+            and self.frames != list(rows(self.root / "cam1/data.csv"))[start_frame:][:max_frames]
         ):
             raise ValueError("Missing or unsynchronized stereo frames")
 
@@ -83,9 +94,18 @@ class Euroc:
 
     def inertial(self) -> Iterator[Packet]:
         end = int(self.frames[-1][0])
+        lower = int(self.frames[0][0])
+        preceding = None
         for stamp, *values in rows(self.root / "imu0/data.csv"):
             data = np.asarray(values, dtype=float)
-            yield Packet("imu", int(stamp), Imu(data[:3], data[3:]))
+            packet = Packet("imu", int(stamp), Imu(data[:3], data[3:]))
+            if self.start_frame and int(stamp) < lower:
+                preceding = packet
+                continue
+            if preceding is not None:
+                yield preceding
+                preceding = None
+            yield packet
             if int(stamp) > end:
                 break
 
