@@ -22,6 +22,7 @@ from slam_lab.benchmark import (
     write_report,
 )
 from slam_lab.gpu import cuda_monitor
+from slam_lab.hybrid import NativeTracker
 from slam_lab.types import Frame
 
 
@@ -37,6 +38,8 @@ def run(stack: ExitStack) -> None:
         action="store_true",
         help="Release frames at source timestamps and record pose deadlines",
     )
+    parser.add_argument("--native-tracker", type=Path)
+    parser.add_argument("--keyframe-interval", type=int, default=16)
     parser.add_argument("--stride", type=int, default=10, help="Sample every Nth RGB frame")
     parser.add_argument("--batched-graph", action="store_true")
     parser.add_argument("--device", choices=["cpu", "cuda"], default="cpu")
@@ -59,6 +62,9 @@ def run(stack: ExitStack) -> None:
     parser.add_argument("--async-backend", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument("--max-pending-windows", type=int, default=2)
     args = parser.parse_args()
+    tracker = NativeTracker(args.native_tracker) if args.native_tracker else None
+    if args.keyframe_interval < 2:
+        parser.error("keyframe interval must be at least two")
     if args.stride < 1:
         parser.error("stride must be positive")
     if args.max_pending_windows < 1:
@@ -125,6 +131,8 @@ def run(stack: ExitStack) -> None:
             str(path): sha256_file(path) for path in sorted(Path("src/slam_lab").glob("*.py"))
         },
     )
+    if args.native_tracker:
+        metadata["tracker_sha256"] = sha256_file(args.native_tracker)
     if gpu is not None:
         metadata["gpu"] = gpu
     if (
@@ -165,6 +173,8 @@ def run(stack: ExitStack) -> None:
                     max_frames=args.max_frames,
                     gpu=sampler,
                     paced=args.paced,
+                    tracker=tracker,
+                    keyframe_interval=args.keyframe_interval,
                     stride=args.stride,
                     asynchronous=args.async_backend,
                     max_pending_windows=args.max_pending_windows,
