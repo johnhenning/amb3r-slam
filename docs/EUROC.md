@@ -33,10 +33,12 @@ The runner samples cam0 at 5 Hz and keeps high-rate IMU. It undistorts with the 
 
 These trials have different sensors, sampling and initialization from OpenVINS. They must be reported separately. Evaluate in SE(3) to expose scale failures. A completed CLI run does not establish accuracy.
 
+Use `--start-frame 200 --max-frames 292` with benchmark_foundation.py for a separate initialization diagnostic beginning 10 seconds into the 20 Hz recording. Frame offsets and caps apply before subsampling. Retain one bounding IMU observation on either side when available. This changes both the initialization window and the scored motion. Keep it separate from the original prefix even if it performs better.
+
+For a separate bias sensitivity trial, append `--bias-sigmas 0.5 0.1` and select a fresh output. These are initial standard deviations for the three accelerometer axes (m/s²) and then the three gyro axes (rad/s). The inherited ScaRF values are 0.01 and 0.000001 respectively. Both priors change together, so this experiment cannot isolate one sensor. The defaults and measured IMU noise stay unchanged. This diagnostic was chosen after inspecting drift on this sequence. It is unsuitable for reporting held-out performance.
+
 ## MASt3R-Fusion VI (experimental)
 
 The optional external adapter targets [GREAT-WHU/MASt3R-Fusion](https://github.com/GREAT-WHU/MASt3R-Fusion/tree/f4469ea8e05a9b556611033871b94c3da3cb5164). No top-level code license was evident at this revision. Confirm your permission to run the upstream software and [checkpoint conditions](https://github.com/naver/mast3r/blob/mast3r_sfm/CHECKPOINTS_NOTICE) independently. No upstream distribution, model acquisition or license clearance is included here.
 
 Given a separately provisioned CUDA installation, run `python scripts/benchmark_mast3r.py --checkout PATH --python ENV/bin/python --data data/V1_01_easy --output reports/mast3r-01`. The parent takes every second image. The child reads the staged grayscale-compatible RGB and IMU using its EuRoC loader, with internal subsampling set to one and explicit exclusive end index. The working directory is isolated because upstream writes logs, a graph and optional caches. Only the numeric update trace is read. Last estimate per frame wins, including keyframe revisions. The Sim(3) scale field is validated and translation retained per upstream as_SE3. This does not implement global loop optimization or GNSS. Actual CUDA inference is outstanding.
-
-Use `--start-frame 200 --max-frames 292` with benchmark_foundation.py for a separate initialization diagnostic beginning 10 seconds into the 20 Hz recording. Frame offsets and caps apply before subsampling. Retain one bounding IMU observation on either side when available. This changes both the initialization window and the scored motion. Keep it separate from the original prefix even if it performs better.
