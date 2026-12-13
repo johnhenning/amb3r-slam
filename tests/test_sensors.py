@@ -1,9 +1,12 @@
+import importlib
+import json
 from pathlib import Path
 
 import numpy as np
 import pytest
 from test_experiments import DummyApproach
 
+from slam_lab.experiments import Trajectory
 from slam_lab.sensor_experiment import run_sensors
 from slam_lab.sensors import (
     RGB,
@@ -61,8 +64,17 @@ def test_multimodal() -> None:
             list(replay(rig, {**streams, "cam": bad}, kinds, kinds))
 
 
-def test_metric_bridge(tmp_path: Path) -> None:
-    method = DummyApproach()
+def test_metric_bridge(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    class Offline(DummyApproach):
+        execution_mode = "offline-subprocess"
+        revision = "test"
+        diagnostics = {"submaps": 2}
+
+        def finish(self) -> Trajectory:
+            self.online = super().finish()
+            return self.online
+
+    method = Offline()
 
     def truth() -> tuple[np.ndarray, np.ndarray]:
         assert method.closed
@@ -88,3 +100,16 @@ def test_metric_bridge(tmp_path: Path) -> None:
     )
     assert result["metrics"]["final"]["ate_rmse_m"] > 1
     assert result["metrics"]["final"]["alignment_scale"] == 1
+    assert result["latency_kind"] == "spooling"
+    assert result["statistics"]["diagnostics"] == method.diagnostics
+    assert result["metrics"]["online"] == result["metrics"]["final"]
+    trial = tmp_path / "trial"
+    assert (
+        json.loads((trial / "profile/summary.json").read_text())["resource_scope"] == "process-tree"
+    )
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "scripts"))
+    report = importlib.import_module("report_interactive").report
+    report(trial, tmp_path / "report.html")
+    (trial / "trajectory_online.tum").unlink()
+    with pytest.raises(FileNotFoundError):
+        report(trial, tmp_path / "invalid.html")

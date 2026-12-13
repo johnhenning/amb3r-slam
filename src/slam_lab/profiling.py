@@ -6,7 +6,6 @@ import csv
 import functools
 import json
 import os
-import resource
 import threading
 import time
 from collections.abc import Callable
@@ -15,7 +14,6 @@ from types import TracebackType
 from typing import ParamSpec, TypeVar
 
 import numpy as np
-import psutil
 
 from .contracts import JsonObject
 
@@ -46,6 +44,14 @@ class ReplayProfiler:
             raise ValueError("Sample interval must be positive")
         self.directory = directory
         self.interval_s = interval_s
+        try:
+            import resource
+
+            import psutil
+        except ImportError as exc:
+            raise RuntimeError("Replay profiling requires Linux and the benchmark extra") from exc
+        self._resource = resource
+        self._psutil = psutil
         self.process = psutil.Process()
         self.tree = tree
         self.inaccessible = 0
@@ -92,9 +98,9 @@ class ReplayProfiler:
                     info = process.memory_full_info()
                     times = process.cpu_times()
                     count = process.num_threads()
-                except psutil.NoSuchProcess:
+                except self._psutil.NoSuchProcess:
                     continue
-                except psutil.AccessDenied:
+                except self._psutil.AccessDenied:
                     self.inaccessible += 1
                     continue
                 rss += int(info.rss)
@@ -122,8 +128,8 @@ class ReplayProfiler:
 
     def __enter__(self) -> ReplayProfiler:
         self.directory.mkdir(parents=True, exist_ok=True)
-        self.child_start = resource.getrusage(resource.RUSAGE_CHILDREN)
-        self.usage_start = resource.getrusage(resource.RUSAGE_SELF)
+        self.child_start = self._resource.getrusage(self._resource.RUSAGE_CHILDREN)
+        self.usage_start = self._resource.getrusage(self._resource.RUSAGE_SELF)
         self.io_start = self.process.io_counters()
         self.cgroup_start = _cpu_stat()
         self.started = time.perf_counter()
@@ -139,8 +145,8 @@ class ReplayProfiler:
     ) -> None:
         try:
             elapsed = time.perf_counter() - self.started
-            waited = resource.getrusage(resource.RUSAGE_CHILDREN)
-            usage = resource.getrusage(resource.RUSAGE_SELF)
+            waited = self._resource.getrusage(self._resource.RUSAGE_CHILDREN)
+            usage = self._resource.getrusage(self._resource.RUSAGE_SELF)
             io = self.process.io_counters()
             cgroup = _cpu_stat()
         finally:

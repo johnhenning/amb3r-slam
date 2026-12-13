@@ -9,7 +9,7 @@ from typing import Literal, Protocol
 
 import numpy as np
 
-from .contracts import Array
+from .contracts import Array, JsonObject
 from .experiments import SlamApproach, Trajectory
 from .types import Frame
 
@@ -222,6 +222,17 @@ class RGBBridge:
         if len(rig) != 1 or next(iter(rig.values())).kind != "rgb":
             raise ValueError("Expected a single RGB stream")
         self.rig, self.method, self.index = rig, method, 0
+        self.execution_mode = getattr(method, "execution_mode", "in-process")
+        if hasattr(method, "revision"):
+            self.revision = getattr(method, "revision")
+
+    @property
+    def online(self) -> Trajectory | None:
+        return getattr(self.method, "online", None)
+
+    @property
+    def diagnostics(self) -> JsonObject:
+        return getattr(self.method, "diagnostics", {})
 
     def push(self, packet: Packet) -> None:
         packet.validate(self.rig)

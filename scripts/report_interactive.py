@@ -99,9 +99,20 @@ def report(root: Path, output: Path) -> None:
             (label_key, "trajectory.tum", "solid"),
             ("online", "trajectory_online.tum", "dash"),
         ]:
-            if not (directory / filename).is_file():
+            if (
+                label == "online"
+                and label not in result["metrics"]
+                and not (directory / filename).exists()
+            ):
                 continue
+            if not (directory / filename).is_file():
+                raise FileNotFoundError(directory / filename)
+            if label not in result["metrics"]:
+                raise ValueError(f"Missing {label} metrics in {path}")
             saved = result["metrics"][label]
+            for key in ("timestamp_tolerance_s", "rpe_delta_frames"):
+                if saved[key] != first["metrics"][label_key][key]:
+                    raise ValueError(f"Comparison requires matching {key}")
             if saved["alignment"] != alignment:
                 raise ValueError("Inconsistent trajectory alignment")
             tol = saved["timestamp_tolerance_s"]

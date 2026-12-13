@@ -28,3 +28,21 @@ def test_help(name: str) -> None:
     result = subprocess.run([*command, "--help"], check=True, text=True, capture_output=True)
     assert "usage: slam-lab " in result.stdout
     assert "SLAM Lab" in result.stdout and "evaluate" in result.stdout
+
+
+def test_base_imports_without_profiler() -> None:
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            """
+import sys
+sys.modules["psutil"] = sys.modules["resource"] = None
+from slam_lab.sensors import Packet
+from slam_lab.gnss import GnssIns
+from amber_slam.sensors import Packet as OldPacket
+assert Packet is OldPacket
+""",
+        ],
+        check=True,
+    )
