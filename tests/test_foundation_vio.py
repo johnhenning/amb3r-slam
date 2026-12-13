@@ -23,7 +23,9 @@ def test_foundation_staging(
     else:
         checkout = tmp_path
         (tmp_path / "configs").mkdir()
-        (tmp_path / "configs/scarf.yaml").write_text("sequence: {}\nmodel: {}\nloop_closure: {}")
+        (tmp_path / "configs/scarf.yaml").write_text(
+            "sequence: {}\nmodel: {}\nloop_closure: {}\nimu: {}"
+        )
         monkeypatch.setattr("amber_slam.foundation_vio.verify_checkout", lambda *_: None)
     out = tmp_path / "trial"
     t = np.eye(4)
@@ -38,7 +40,15 @@ def test_foundation_staging(
         "gyroscope_noise_density": 0.3,
         "gyroscope_random_walk": 0.4,
     }
-    app = FoundationVIO(out, rig, checkout, Path(sys.executable), noise, tmp_path)
+    app = FoundationVIO(
+        out,
+        rig,
+        checkout,
+        Path(sys.executable),
+        noise,
+        tmp_path,
+        bias_sigmas=None if upstream else (0.5, 0.1),
+    )
     stamps = [1403715273262142976 + i * 50_000_000 for i in range(3)]
     for stamp in stamps:
         app.push(Packet("imu", stamp, Imu(np.ones(3), np.zeros(3))))
@@ -54,6 +64,8 @@ def test_foundation_staging(
             assert list(loader.fetch_imu_data().time) == stamps
             assert loader.fetch_imu_params() == (0.1, 0.2, 0.3, 0.4)
             np.testing.assert_allclose(loader.fetch_T_cam_imu(), np.linalg.inv(t))
+        else:
+            assert cfg["imu"]["bias_prior_sigmas"] == [0.5] * 3 + [0.1] * 3
         result = cwd / "results/trial/test"
         result.mkdir(parents=True)
         (result / "tum_poses.csv").write_text(

@@ -30,6 +30,7 @@ class FoundationVIO:
         checkpoint: Path,
         *,
         loops: bool = False,
+        bias_sigmas: tuple[float, float] | None = None,
         timeout: float = 3600,
     ) -> None:
         verify_checkout(checkout, self.revision)
@@ -62,6 +63,11 @@ class FoundationVIO:
         (self.seq / "cam.yaml").write_text(yaml.safe_dump(chain))
         (self.seq / "imu.yaml").write_text(yaml.safe_dump({"imu0": noise}))
         cfg = yaml.safe_load((checkout / "configs/scarf.yaml").read_text())
+        if bias_sigmas is not None:
+            if not np.isfinite(bias_sigmas).all() or min(bias_sigmas) <= 0:
+                raise ValueError("Expected positive bias standard deviations")
+            accel, gyro = bias_sigmas
+            cfg["imu"]["bias_prior_sigmas"] = [accel] * 3 + [gyro] * 3
         cfg["files"] = {
             "dataset_dir": str(self.seq.parent),
             "image_dir": "images",

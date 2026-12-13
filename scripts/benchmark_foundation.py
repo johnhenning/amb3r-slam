@@ -17,6 +17,13 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ("data", "output", "checkout", "python", "checkpoint"):
         parser.add_argument("--" + key, type=Path, required=True)
+    parser.add_argument(
+        "--bias-sigmas",
+        type=float,
+        nargs=2,
+        metavar=("ACCEL", "GYRO"),
+        help="Override initial bias prior standard deviations (m/s², rad/s)",
+    )
     parser.add_argument("--loops", action="store_true")
     parser.add_argument("--start-frame", type=int, default=0)
     parser.add_argument("--max-frames", type=int)
@@ -34,7 +41,14 @@ def main() -> None:
         data.rig,
         {"camera": islice(data.images(), 0, None, args.stride), "imu": data.inertial()},
         lambda path, rig: FoundationVIO(
-            path, rig, args.checkout, args.python, data.noise, args.checkpoint, loops=args.loops
+            path,
+            rig,
+            args.checkout,
+            args.python,
+            data.noise,
+            args.checkpoint,
+            loops=args.loops,
+            bias_sigmas=tuple(args.bias_sigmas) if args.bias_sigmas else None,
         ),
         data.reference,
         anchor="camera",
@@ -45,6 +59,7 @@ def main() -> None:
         revision=FoundationVIO.revision,
         config={
             "loops": args.loops,
+            "bias_sigmas": args.bias_sigmas,
             "start_frame": args.start_frame,
             "max_frames": args.max_frames,
             "sampling_stride": args.stride,
