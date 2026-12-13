@@ -35,6 +35,7 @@ benchmark = [
     { name = "matplotlib" },
     { name = "plotly" },
     { name = "psutil" },
+    { name = "pyyaml" },
     { name = "threadpoolctl" },
 ]
 da3 = [
@@ -77,6 +78,7 @@ requires-dist = [
     { name = "pillow", specifier = ">=10" },
     { name = "plotly", marker = "extra == 'benchmark'", specifier = ">=6" },
     { name = "psutil", marker = "extra == 'benchmark'", specifier = ">=7.2" },
+    { name = "pyyaml", marker = "extra == 'benchmark'", specifier = ">=6" },
     { name = "scipy", specifier = ">=1.10,<2" },
     { name = "threadpoolctl", marker = "extra == 'benchmark'", specifier = ">=3.6" },
     { name = "torch", marker = "extra == 'export'", specifier = ">=2.6" },
