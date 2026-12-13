@@ -1,4 +1,4 @@
-# Amber SLAM
+# SLAM Lab
 
 This library supports SLAM and state-estimation experiments with [calibrated sensor streams](docs/APPROACHES.md), [inertial and GNSS estimation](docs/INERTIAL.md), [visual-inertial methods](docs/EUROC.md), [VGGT-SLAM](docs/VGGT_REPLAY.md), [LiDAR](docs/LIDAR.md) and [event cameras](docs/EVENTS.md). Start with the [method status table](docs/METHOD_ROADMAP.md) and [measured results](docs/VERIFICATION.md).
 
@@ -148,7 +148,7 @@ mobile model.
 
 ## Reproducibility and ownership
 
-Source repository: https://github.com/johnhenning/amb3r-slam
+Source repository: https://github.com/johnhenning/slam-lab
 The downloadable archive includes `repository.bundle` containing Git history.
 To restore a checkout: `git clone repository.bundle amber-slam-checkout`.
 The ordinary source files are also included for immediate review.
