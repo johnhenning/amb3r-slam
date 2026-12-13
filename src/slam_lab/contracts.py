@@ -94,6 +94,7 @@ class GraphReport(TypedDict):
 
 
 class RunStatistics(TypedDict):
+    rust_rgb: NotRequired[bool]
     async_flow: NotRequired[bool]
     deferred_key_frames: NotRequired[int]
     rejected_flow_anchors: NotRequired[int]
