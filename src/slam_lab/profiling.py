@@ -249,7 +249,9 @@ class ReplayProfiler:
             )
         if self.gpu:
             self.summary["gpu"] = device_summary(self.samples)
-            self.summary["scope"] = "Replay including decode and drain, excluding model load and warm-up. Sampled process tree and whole GPU."
+            self.summary["scope"] = (
+                "Replay including decode and drain, excluding model load and warm-up. Sampled process tree and whole GPU."
+            )
         (self.directory / "summary.json").write_text(json.dumps(self.summary, indent=2) + "\n")
         (self.directory / "stages.json").write_text(json.dumps(self.events, indent=2) + "\n")
         with (self.directory / "samples.csv").open("w", newline="") as stream:
