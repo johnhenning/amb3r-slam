@@ -25,6 +25,8 @@ class Frontend:
 
     def __init__(self, model: GeometryModel) -> None:
         self.model = model
+        self.capture_geometry = False
+        self.last_geometry: tuple[Array, Array]
         self.anchor: Frame | None = None
         self.anchor_depth: Array | None = None
         self.recent: deque[Frame] = deque(maxlen=2)
@@ -37,6 +39,7 @@ class Frontend:
         frames = list(context.values())
         prediction = self.model.reconstruct(frames, reference=0).validate(len(frames))
         local_pose = prediction.poses[-1]
+        scale = 1.0
         if self.anchor is None:
             self.anchor = frame
             self.anchor_depth = prediction.depth[0].copy()
@@ -57,6 +60,8 @@ class Frontend:
             local_from_anchor = np.linalg.inv(prediction.poses[0]) @ local_pose
             local_from_anchor[:3, 3] *= scale
             pose = anchor_pose @ local_from_anchor
+        if self.capture_geometry:
+            self.last_geometry = (prediction.depth[-1] * scale, prediction.intrinsics[-1].copy())
         confidence = float(np.median(prediction.confidence[-1]))
         self.poses[frame.index] = pose
         self.scores[frame.index] = confidence

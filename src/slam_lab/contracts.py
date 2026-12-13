@@ -94,6 +94,9 @@ class GraphReport(TypedDict):
 
 
 class RunStatistics(TypedDict):
+    keyframes: NotRequired[int]
+    sparse_failures: NotRequired[int]
+    keyframe_interval: NotRequired[int]
     final_drain_s: NotRequired[float]
     realtime_factor: NotRequired[float]
     deadlines: NotRequired[int]
@@ -159,6 +162,7 @@ class BenchmarkResult(TypedDict):
 
 
 class BenchmarkEnvironment(TypedDict):
+    tracker_sha256: NotRequired[str]
     device: NotRequired[str]
     gpu: NotRequired[JsonObject]
     model_load_s: NotRequired[float]

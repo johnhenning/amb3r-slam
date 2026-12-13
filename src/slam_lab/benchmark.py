@@ -30,6 +30,7 @@ from .evaluation import (
     write_tum,
 )
 from .gpu import Sampler
+from .hybrid import Hybrid, NativeTracker
 from .profiling import ReplayProfiler
 from .runtime import SlamSystem
 from .types import Frame, GeometryModel, Reconstruction
@@ -197,11 +198,13 @@ def run_tum_sequence(
     max_pending_windows: int = 2,
     gpu: Sampler | None = None,
     paced: bool = False,
+    tracker: NativeTracker | None = None,
+    keyframe_interval: int = 16,
 ) -> BenchmarkResult:
     """Run one sequence; preserve raw trajectories, timing, and evaluation metadata.
 
     Model construction/download is excluded from measured replay time. RGB decode,
-    frame persistence, mapping, optimization, and final backend flush are included.
+    frame persistence (only keyframes for hybrid), mapping, optimization, and final backend flush are included.
     Select asynchronous=False for repeatable sequential correction scheduling.
     """
     directory, output = Path(directory), Path(output)
@@ -227,6 +230,11 @@ def run_tum_sequence(
         ) as system:
             system.frontend.model = _TimedModel(profile, "frontend.inference", frontend)
             system.backend.model = _TimedModel(profile, "backend.inference", backend)
+            stream = (
+                system
+                if tracker is None
+                else Hybrid(system, keyframe_interval, profile.wrap("sparse.pnp", tracker))
+            )
             apply_update = system._apply
 
             def record_correction(update: BackendUpdate) -> None:
@@ -234,9 +242,9 @@ def run_tum_sequence(
                 corrections.append(
                     {
                         "replay_s": time.perf_counter() - started,
-                        "tracked_frames": system.count,
+                        "tracked_frames": stream.count,
                         "anchor_id": update.anchor_id,
-                        "anchor_timestamp": samples[update.anchor_id][0],
+                        "anchor_timestamp": system.timestamps[update.anchor_id],
                         "graph": dict(update.graph_report),
                     }
                 )
@@ -257,7 +265,7 @@ def run_tum_sequence(
                         time.sleep(remaining)
                 with Image.open(path) as image:
                     rgb = np.array(image.convert("RGB"))
-                system.push(Frame(index, timestamp, rgb))
+                stream.push(Frame(index, timestamp, rgb))
                 if paced:
                     ready.append(time.perf_counter() - origin)
                 if index % 10 == 0:
@@ -265,12 +273,14 @@ def run_tum_sequence(
             last_push = time.perf_counter()
         ended = time.perf_counter()
         elapsed = ended - started
+    if isinstance(stream, Hybrid):
+        (output / "keyframes.json").write_text(json.dumps(stream.keys))
     (output / "corrections.json").write_text(json.dumps(corrections, indent=2))
-    write_tum(output / "trajectory.tum", system.timestamps, system.trajectory())
-    write_tum(output / "trajectory_online.tum", system.timestamps, np.stack(system.online_poses))
+    write_tum(output / "trajectory.tum", stream.timestamps, stream.trajectory())
+    write_tum(output / "trajectory_online.tum", stream.timestamps, np.stack(stream.online_poses))
     np.savetxt(
         output / "latency.csv",
-        np.column_stack([np.arange(system.count), system.timestamps, system.latencies]),
+        np.column_stack([np.arange(stream.count), stream.timestamps, stream.latencies]),
         delimiter=",",
         header="frame,timestamp,push_latency_ms",
         comments="",
@@ -281,20 +291,20 @@ def run_tum_sequence(
         metrics[label + "_se3"] = evaluate(output / "reference.tum", output / filename, "se3")
     # Useful denominator for sampled replay, separate from dense GT coverage.
     matched = metrics["corrected"]["matched_poses"]
-    statistics = system.statistics()
-    statistics["push_latency_ms_p99"] = float(np.percentile(system.latencies, 99))
+    statistics = stream.statistics()
+    statistics["push_latency_ms_p99"] = float(np.percentile(stream.latencies, 99))
     statistics["final_drain_s"] = ended - last_push
     statistics["realtime_factor"] = (samples[-1][0] - samples[0][0]) / elapsed
     if paced:
         statistics.update(
             **deadline_metrics(
-                np.array(system.timestamps), np.array(ready), output / "deadlines.csv"
+                np.array(stream.timestamps), np.array(ready), output / "deadlines.csv"
             )
         )
     energy = profile.summary.get("gpu", {}).get("energy_j")
     if energy is not None:
-        statistics["device_energy_j_per_frame"] = energy / system.count
-    statistics.update(replay_elapsed_s=elapsed, end_to_end_fps=system.count / elapsed)
+        statistics["device_energy_j_per_frame"] = energy / stream.count
+    statistics.update(replay_elapsed_s=elapsed, end_to_end_fps=stream.count / elapsed)
     result: BenchmarkResult = {
         "sequence": directory.name,
         "source_rgb_frames": source_count,
