@@ -71,3 +71,27 @@ def test_worker_exception_is_not_swallowed(tmp_path: Path) -> None:
         with SlamSystem(OracleModel(), Broken(), tmp_path, cfg, True) as system:
             for i in range(6):
                 system.push(Frame(i, i / 30, np.zeros((32, 32, 3), np.uint8)))
+
+
+def test_delayed_corrections_preserve_rigid_tail() -> None:
+    """Float32 model roundoff must not compound through repeated transposes."""
+    from slam_lab.backend import BackendUpdate
+    from slam_lab.frontend import Frontend
+
+    frontend = Frontend(OracleModel())
+    depth = np.ones((8, 8))
+    for i in range(75):
+        p = np.eye(4)
+        p[0, 3] = 0.01 * i
+        p[0, 0] += 1e-7
+        frontend.poses[i] = p
+    for i in range(70):
+        target = np.eye(4)
+        target[0, 3] = 0.01 * i
+        update = BackendUpdate(
+            {i: target}, i, depth, {"initial_cost": 0.0, "final_cost": 0.0, "success": True}
+        )
+        frontend.apply_update(update, Frame(i, i / 30, np.zeros((8, 8, 3), np.uint8)))
+    r = frontend.poses[74][:3, :3]
+    np.testing.assert_allclose(r.T @ r, np.eye(3), atol=1e-6)
+    np.testing.assert_allclose(frontend.poses[74][:3, 3], [0.74, 0, 0], atol=1e-6)

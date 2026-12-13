@@ -88,6 +88,15 @@ class Frontend:
                     ratios.append(new_distance / old_distance)
             scale = float(np.median(ratios)) if ratios else 1.0
             rotation = corrected[:3, :3] @ old[:3, :3].T
+            # A transpose inverts a rigid rotation only. Reapplying the tiny
+            # symmetric error of a float32 pose to its entire delayed tail
+            # can double that error at every update. Use the polar factor.
+            if np.linalg.det(rotation) <= 0 or not np.allclose(
+                rotation.T @ rotation, np.eye(3), atol=0.01
+            ):
+                raise ValueError("Invalid anchor rotation during correction")
+            u, _, vt = np.linalg.svd(rotation)
+            rotation = u @ vt
             translation = corrected[:3, 3] - scale * rotation @ old[:3, 3]
             correction = Sim3(scale, rotation, translation)
             for key in self.poses.keys() - update.poses.keys():
