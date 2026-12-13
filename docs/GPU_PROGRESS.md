@@ -133,7 +133,7 @@ The pinned FoundationVIO scarf.yaml selects
 [DA3NESTED-GIANT-LARGE-1.1](https://huggingface.co/depth-anything/DA3NESTED-GIANT-LARGE-1.1/tree/b2359bdf726fb44ef62acca04d629dcf158053e7)
 (CC BY-NC 4.0), reported model.safetensors SHA-256
 `8ebe871a022ed58d2fc8fdfb2ebdb31d57b60fe39611c849095851a7b7c6020c`.
-These are registry metadata checks only. Neither model was downloaded.
+At this stage only registry metadata was checked. Later L4 runs verified both downloads.
 
 ## First live smoke · Colab CLI 0.8.1
 
@@ -267,6 +267,61 @@ span. Avoid attributing the whole throughput difference to TensorRT.
   attempts. Preserve failure logs. Export using scripts/export_robotics.py
   with --hybrid and a fresh output path. Machine-local logs are ignored.
 - Next measure sparse recovery latency and queue delays on other sequences
-  before choosing robot settings. Full upstream VGGT CUDA and long EuRoC
-  VIO remain pending. Neither live robot performance nor independent paper
+  before choosing robot settings. See the subsequent CUDA trials below. Neither live robot performance nor independent paper
   reproduction has been established.
+
+## CUDA follow-up and robotics handoff · 2026-12-13
+
+- #48 retired the legacy compatibility package and console command.
+  The supported import is slam_lab and the command is slam-lab.
+- #49–52 added upstream diagnostics, the CUDA runner, faster lossless
+  staging and common-timestamp comparison. [VGGT results](VGGT_REPLAY.md)
+  include three seeded full routes on L4 with retrieval and graph loop
+  closure. The xyz repeats were byte-identical. The desk trial is single.
+  Check reports/l4-vxyz1, l4-vdesk1 and l4-vxyz2 under reports on the Mac.
+- #53 records [map reuse](MAP_REUSE.md). #54 adds [two independent
+  packages](SIMULATION.md). The Mac suite with sim installed passed 127
+  tests with 14 skips. Rerun verified reports/hybrid.rrd, corridor.rrd
+  and humanoid.rrd. Separate Python 3.12 wheel installs produced a 181-ray
+  scan and a verified RRD without slam-lab or the other wheel installed.
+  No viewer rendering or robot actuation was tested.
+  #55 describes the proposed [system architecture](ROBOTICS_ARCHITECTURE.md).
+- All recent GPU runs have local raw bundles, offline W&B, MLflow and
+  interactive reports. The final ADC usage check showed zero active
+  assignments and 0.00 units/hour. No independent reproduction claimed.
+
+### FoundationVIO · completed replay, failed accuracy
+
+On slam-lab 0c343aec8c7d0cb6902e7839f87f4a0011de44c3, run the
+[EuRoC procedure](EUROC.md) with the nested giant checkpoint pinned
+above, FoundationVIO a4148a6c6769a4cd16be3ab8908cf34939ec1f89 and DA3
+3d835ec1a5802d64a8b8b15f817a1ab54809bfe4. The Mac holds the actual
+protocol.sh under reports/l4-foundation plus bundle/artifacts with software
+freeze, digests, trial YAML, raw predictions, solver logs, telemetry and
+metrics. Used an isolated uv Python 3.11 environment with PyTorch 2.3.1,
+CUDA 12.1, GTSAM 4.3a2 and NumPy 1.26.4. The pinned loader tests passed
+and two synthetic inputs returned finite poses before real replay.
+
+V1_01_easy uses stride four and high-rate IMU. Preserve batch size ten,
+overlap one and ScaRF bias priors. Caps precede sampling. Loops enabled
+indicates configuration only. Each row is one descriptive trial.
+Wall time includes staging, child startup, loading and final export.
+
+| Source cap | Loops | Input / output / matched | Wall s | FPS | SE(3) ATE m | SE(3) RPE m | Sim(3) ATE m | Peak MiB |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| 292 | off | 73 / 73 / 67 | 69.50 | 1.05 | 75.02 | 4.88 | 0.246 | 14974 |
+| 724 | on | 181 / 181 / 175 | 103.33 | 1.75 | 654.67 | 16.71 | 0.643 | 15348 |
+| full | on | 728 / 721 / 715 | 440.15 | 1.65 | 22544.85 | 126.64 | 1.777 | 15368 |
+
+Local trajectory rescoring confirmed these RMSEs. The full run logged
+three iSAM2 update failures with underconstrained variables despite exit
+zero. The earlier prefixes already drifted without that log message.
+The full trajectory is unusable. Sim(3) fitting hides severe scale error.
+The 292-frame [CPU results](VERIFICATION.md) also drifted with DA3-Small.
+Model and hardware both changed. Avoid interpreting this as a speedup.
+
+Next flag solver errors explicitly in the adapter, verify IMU axes, units,
+gravity and time offsets, then repeat matched prefixes with one bias
+prior changed at a time. Hold out a separate sequence. MASt3R-Fusion
+still requires license clarification before running. Prioritize the
+closed-loop corridor fixture for broader robotics work.
