@@ -27,14 +27,19 @@ def build_engine(trt: ModuleType, logger: object) -> object:
         w = net.add_input(name + "w", trt.float16, (m, n))
         b = net.add_input(name + "b", trt.float16, (1, m))
         mm = trt.MatrixOperation
-        y = net.add_matrix_multiply(a, mm.NONE, w, mm.TRANSPOSE).get_output(0)
+        # Express FP32 accumulation explicitly. Otherwise the selected tactic
+        # can accumulate 1536 products in FP16 and fail the parity check.
+        inputs = net.add_cast(a, trt.float32).get_output(0)
+        weights = net.add_cast(w, trt.float32).get_output(0)
+        b = net.add_cast(b, trt.float32).get_output(0)
+        y = net.add_matrix_multiply(inputs, mm.NONE, weights, mm.TRANSPOSE).get_output(0)
         return net.add_elementwise(y, b, trt.ElementWiseOperation.SUM).get_output(0)
 
     y = linear(x, "a", WIDTH, WIDTH * 4)
     # Exact GELU in float32. Keep the intermediate constants alive through build.
     half = np.array([[0.5]], np.float32)
     inv = np.array([[2**-0.5]], np.float32)
-    f = net.add_cast(y, trt.float32).get_output(0)
+    f = y
 
     def mul(a: object, b: object) -> object:
         return net.add_elementwise(a, b, trt.ElementWiseOperation.PROD).get_output(0)
@@ -44,6 +49,7 @@ def build_engine(trt: ModuleType, logger: object) -> object:
     summed = net.add_elementwise(f, mul(f, erf), trt.ElementWiseOperation.SUM).get_output(0)
     gelu = mul(summed, net.add_constant((1, 1), half).get_output(0))
     out = linear(net.add_cast(gelu, trt.float16).get_output(0), "b", WIDTH * 4, WIDTH)
+    out = net.add_cast(out, trt.float16).get_output(0)
     setattr(out, "name", "out")
     net.mark_output(out)
     plan = builder.build_serialized_network(net, config)
@@ -149,7 +155,7 @@ def install(models: list[Any]) -> dict[str, Any]:
         block.mlp = candidate
     return {
         "version": trt.__version__,
-        "precision": "FP16 GEMM, FP32 GELU",
+        "precision": "FP16 inputs, FP32 accumulation and GELU",
         "blocks": len(replacements),
         "max_probe_relative_l2": max(errors),
     }
