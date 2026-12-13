@@ -66,7 +66,7 @@ def read(path: Path, group: str, root: Path) -> JsonObject:
         or ref["groundtruth_sha256"] != r["groundtruth_sha256"]
     ):
         raise ValueError("Different reference, checkpoint or graph protocol")
-    if group in ("matched", "rigid"):
+    if group in ("matched", "control", "accum"):
         if (
             r["sampling_stride"] != 1
             or seq != "rgbd_dataset_freiburg1_xyz"
@@ -106,8 +106,18 @@ def read(path: Path, group: str, root: Path) -> JsonObject:
         commit=(parent.parents[1] / "commit").read_text().strip(),
         inputs=r["input_manifest_sha256"],
     )
-    if group in ("matched", "rigid"):
+    if group in ("matched", "control", "accum"):
+        # The dense control never imports the optional TensorRT module.
+        # Verify all shared Python sources even across the precision fix.
+        shared = sorted(
+            (name, digest)
+            for name, digest in env["sources"].items()
+            if name != "src/slam_lab/trt_mlp.py"
+        )
+        if not shared:
+            raise ValueError("Missing source hashes")
         entry.update(
+            shared_sha=hashlib.sha256(json.dumps(shared).encode()).hexdigest(),
             native="keyframes" in s,
             trt=env.get("tensorrt"),
             rpe=r["metrics"]["online"]["rpe_translation_rmse_m"],
@@ -136,10 +146,10 @@ def validate_groups(rows: list[JsonObject]) -> None:
     for size in {r["frames"] for r in rows}:
         cohort = [r for r in rows if r["frames"] == size and "delay" not in r]
         if {r["native"] for r in cohort} != {True, False} or len(
-            {(r["inputs"], r["commit"]) for r in rows if r["frames"] == size}
+            {(r["inputs"], r["shared_sha"]) for r in rows if r["frames"] == size}
         ) != 1:
             raise ValueError(
-                "Require identical inputs, one revision and a dense control per hybrid cohort"
+                "Require identical inputs, identical shared code and a dense control per hybrid cohort"
             )
 
 
@@ -156,7 +166,7 @@ def export(root: Path, output: Path, hybrid: bool = False) -> None:
         raise ValueError("Require matching paced and unpaced native inputs")
     if hybrid:
         extra = []
-        for group in ("matched", "rigid"):
+        for group in ("matched", "control", "accum"):
             bundle = root / f"l4-{group}" / "bundle"
             if (bundle / "done").read_text().strip() != "0":
                 raise ValueError(f"Failed {group} bundle")

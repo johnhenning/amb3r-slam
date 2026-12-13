@@ -52,12 +52,12 @@ def test_hybrid_export_requires_matching_dense_control() -> None:
     import pytest
 
     validate = runpy.run_path("scripts/export_robotics.py")["validate_groups"]
-    trial = dict(frames=798, native=True, inputs="a", commit="1")
+    trial = dict(frames=798, native=True, inputs="a", shared_sha="1")
     control = dict(trial, native=False)
     validate([trial, control])
     for invalid in [
         [trial],
-        [trial, dict(control, commit="2")],
+        [trial, dict(control, shared_sha="2")],
         [trial, dict(control, inputs="b")],
         [trial, dict(control, delay=[1])],
     ]:
