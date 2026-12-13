@@ -45,6 +45,27 @@ def parse_poses(path: Path, timestamps: list[float]) -> Trajectory:
     return result
 
 
+def read_diagnostics(log: Path) -> JsonObject:
+    """Separate retrieval candidates from closures counted in the final graph."""
+    result: JsonObject = {}
+    candidates = rejected = 0
+    with log.open(errors="replace") as stream:
+        for raw in stream:
+            line = re.sub(r"\x1b\[[0-9;]*m", "", raw).strip()
+            if match := re.fullmatch(r"Total number of (submaps|loop closures) in map (\d+)", line):
+                result[match[1].replace(" ", "_")] = int(match[2])
+            elif match := re.fullmatch(r"(\d+) frames processed", line):
+                result["keyframes"] = int(match[1])
+            elif line.startswith("detected_loops [LoopMatch("):
+                # The pinned CLI supports at most one candidate per submap.
+                candidates += 1
+            elif line == "Loop closure image match ratio too low, skipping loop closure":
+                rejected += 1
+    if candidates or rejected:
+        result.update(retrieval_candidates=candidates, rejected_by_match_ratio=rejected)
+    return result
+
+
 class VggtReplayApproach:
     """Spool lossless RGB frames; run upstream in its separate Python environment."""
 
@@ -159,12 +180,7 @@ class VggtReplayApproach:
             log,
             self.timeout,
         )
-        with log.open(errors="replace") as stream:
-            for line in stream:
-                if match := re.fullmatch(
-                    r"Total number of (submaps|loop closures) in map (\d+)", line.strip()
-                ):
-                    self.diagnostics[match[1].replace(" ", "_")] = int(match[2])
+        self.diagnostics.update(read_diagnostics(log))
         return parse_poses(poses, self.timestamps)
 
     def close(self) -> None:
