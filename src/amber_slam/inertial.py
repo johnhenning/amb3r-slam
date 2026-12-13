@@ -179,23 +179,30 @@ class ErrorStateFilter:
         self.state = state
 
     def update_position(
-        self, position: Array, r: Array, *, gate: float | None = None
+        self,
+        position: Array,
+        r: Array,
+        *,
+        gate: float | None = None,
+        lever_arm: Array | None = None,
     ) -> tuple[float, bool]:
-        """Co-located ENU position observation. Optional squared Mahalanobis threshold."""
+        """ENU fix with optional body-frame antenna offset and squared Mahalanobis gate."""
         r = covariance(r, 3)
         if np.linalg.eigvalsh(r).min() <= 0 or (
             gate is not None and (gate <= 0 or not np.isfinite(gate))
         ):
             raise ValueError("Invalid measurement covariance or gate")
-        y = vector(position) - self.state.p
-        s = self.p[:3, :3] + r
+        offset = np.zeros(3) if lever_arm is None else vector(lever_arm)
+        y = vector(position) - (self.state.p + self.state.R @ offset)
+        h = np.eye(3, 15)
+        h[:, 6:9] = -self.state.R @ skew(offset)
+        s = h @ self.p @ h.T + r
         nis = float(y @ np.linalg.solve(s, y))
         if gate is not None and nis > gate:
             return nis, False
-        k = np.linalg.solve(s, self.p[:3]).T
+        k = np.linalg.solve(s, h @ self.p).T
         dx = k @ y
-        a = np.eye(15)
-        a[:, :3] -= k
+        a = np.eye(15) - k @ h
         p = a @ self.p @ a.T + k @ r @ k.T
         reset = np.eye(15)
         reset[6:9, 6:9] = right_jacobian(dx[6:9])
