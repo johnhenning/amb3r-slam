@@ -75,3 +75,51 @@ for Apache 2.0. Next verify all retrieval dependencies and weights for
 kept separate. MASt3R-Fusion remains on hold pending affirmative terms for
 code and weights. No root LICENSE file was found at the pinned revision.
 Do not use the CPU no-loops path as evidence of CUDA retrieval.
+
+## Follow-up validation on the Mac
+
+[Controller PR #31](https://github.com/johnhenning/slam-lab/pull/31) passed
+Linux CI. It remains a draft behind #30. The stack/local-tracking branch
+adds optional MLflow SQLite support and fixes trial labels in W&B and Plotly.
+An eight-frame synthetic replay using oracle geometry and injected telemetry
+tested the dashboard, offline W&B, local MLflow artifacts and repeat import.
+There was no GPU or pretrained inference in this check.
+
+With Python 3.12, the locked train, export, benchmark, tracking, gpu and
+mlflow extras, Ruff lint and format passed, Pyrefly reported zero errors,
+and ordinary pytest had 96 passes and 10 external skips. The optional MLflow
+client produced a SQLAlchemy deprecation warning. The extended run below
+had 102 passes, two failures and two skips on arm64.
+
+~~~sh
+TUM_DATA_ROOT=$PWD/data/tum AMBER_BENCHMARK_REPORT=$PWD/reports/tum_cpu_2026-09-25 \
+VGGT_CHECKOUT=$PWD/data/upstream/vggt FOUNDATIONVIO_CHECKOUT=$PWD/data/upstream/fvio \
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 uv run --no-sync --with pandas==2.3.3 \
+  --with evo==1.38.3 python -m pytest -q -rs
+~~~
+
+Both checksum-verified TUM archives and pinned upstream checkouts are cached
+under ignored data/ on this Mac. Real input tests, the pinned VGGT pose
+exporter, FoundationVIO loader and both evo cross-checks passed. The exact
+archived metric dictionary checks failed on both routes. Comparing all
+floating fields across both online and corrected evaluations yielded a
+maximum absolute difference of 8.89e-16 or less. Leave historical artifacts
+and tolerances unchanged. Recheck on x86-64 Linux using the BLAS settings
+in VERIFICATION.md. OpenVINS and 2Fast-2Lamaa native fixtures remain skipped.
+This host lacks pkg-config and the native builds.
+
+### Later upstream runs
+
+The pinned VGGT main.py requests model.pt from a moving main URL. Prestage
+[the pinned file](https://huggingface.co/facebook/VGGT-1B/tree/860abec7937da0a4c03c41d3c269c366e82abdf9)
+in the Torch Hub checkpoint cache. Its reported SHA-256 is
+`d15bf50a8615c8225ed48b51ea5cac673d82442ec0309036df555a053253afe0`.
+The model card lists CC BY-NC 4.0. Keep the 16-frame submap, overlap one,
+one loop, disparity 50 and retrieval threshold 0.95 baseline. The separate
+[SALAD fork](https://github.com/Dominic101/salad/tree/33ca9c0ca1e10cbb21efc0d6a5fcb6d45688e42d)
+has GPLv3 code. Verify dino_salad.ckpt origin, terms and digest before use.
+The pinned FoundationVIO scarf.yaml selects
+[DA3NESTED-GIANT-LARGE-1.1](https://huggingface.co/depth-anything/DA3NESTED-GIANT-LARGE-1.1/tree/b2359bdf726fb44ef62acca04d629dcf158053e7)
+(CC BY-NC 4.0), reported model.safetensors SHA-256
+`8ebe871a022ed58d2fc8fdfb2ebdb31d57b60fe39611c849095851a7b7c6020c`.
+These are registry metadata checks only. Neither model was downloaded.

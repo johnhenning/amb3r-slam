@@ -84,3 +84,21 @@ to be matched by the experiment protocol. Keep HTML results outside Git.
 The dashboard accepts both legacy corrected results and neutral final trajectories. It recomputes ATE with the stored alignment and timestamp tolerance. Use a separate report root per matched cohort. Reports reject mixed protocols, sensor sets, revisions and measurement scopes. Each row includes estimated and matched counts. Online poses are plotted only when separately emitted. A spooling chart records input preparation, not tracker latency.
 
 Offline W&B export records modality counts, estimate coverage, waited child CPU, sampled descendants and latency kind. External runtime data, raw sensor files, logs and model caches are excluded. Keep raw traces and results beside the generated HTML for audit.
+
+## Optional local MLflow import
+
+Install the benchmark and mlflow extras. Point the importer at one sequence
+directory containing results.json, profile and trajectories. For example,
+
+~~~sh
+uv sync --locked --extra benchmark --extra mlflow
+uv run --no-sync python -m slam_lab.local_tracking reports/l4-xyz-8/trial-001/artifacts/replay/rgbd_dataset_freiburg1_xyz
+~~~
+
+The importer writes a local SQLite database and artifacts beneath reports/mlflow.
+Use --store to select a separate location outside the replay tree. Keep this
+location outside the Plotly comparison input. No server or hosted tracker is
+required. Import after replay. A matching finished run is reused based on the
+SHA-256 digest of results, profile summary and environment. Resource history
+uses sample index as step and records elapsed time. Board telemetry describes
+the entire device. Retain the original reports as the primary record.

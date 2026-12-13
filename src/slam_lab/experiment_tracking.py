@@ -12,6 +12,12 @@ from typing import Literal
 from .contracts import JsonObject
 
 
+def trial_name(directory: Path) -> str:
+    if directory.parent.name == "replay" and directory.parent.parent.name == "artifacts":
+        return directory.parents[2].name
+    return directory.name if (directory / "environment.json").exists() else directory.parent.name
+
+
 def numeric_metrics(data: JsonObject, prefix: str) -> dict[str, float]:
     """Flatten measured scalar fields without treating bools as measurements."""
     values = {}
@@ -151,7 +157,7 @@ def export_run(
         entity=entity,
         id=run_id,
         group=cohort,
-        name=directory.name if "approach" in result else directory.parent.name,
+        name=trial_name(directory),
         job_type="benchmark",
         mode=mode,
         resume="never" if mode == "online" else None,
