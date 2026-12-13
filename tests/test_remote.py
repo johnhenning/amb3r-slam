@@ -95,3 +95,24 @@ def test_recover_before_stop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     remote.main()
     assert [c[1] for c in calls] == ["new", "stop"]
     assert (root / "trial-001/done").is_file()
+
+
+def test_adc_lifecycle(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = []
+    monkeypatch.setattr(remote.subprocess, "run", lambda cmd, **kwargs: calls.append(cmd))
+    monkeypatch.setattr(
+        sys, "argv", ["remote", "--adc", "--output", str(tmp_path / "adc"), "--commit", "b" * 40]
+    )
+
+    def trial(ssh: list[str], token: str, script: str, target: Path, seconds: int) -> int:
+        calls.append(ssh)
+        target.mkdir()
+        return 0
+
+    monkeypatch.setattr(remote, "execute", trial)
+    remote.main()
+    assert [c[:3] for c in calls] == [
+        ["colab", "--auth=adc", cmd] for cmd in ("new", "ssh", "stop")
+    ]
+    assert len({c[4] for c in calls}) == 1
+    assert remote.transport("lab", "demo", True) == remote.transport("lab", "demo")

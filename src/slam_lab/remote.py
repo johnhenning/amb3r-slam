@@ -18,10 +18,14 @@ MODEL = "e08cab65ca0ec38e7826075418411ab90cab4da3"
 REPO = "https://github.com/johnhenning/slam-lab.git"
 
 
-def transport(host: str | None, session: str) -> list[str]:
+def colab_cli(adc: bool) -> list[str]:
+    return ["colab", "--auth=adc"] if adc else ["colab"]
+
+
+def transport(host: str | None, session: str, adc: bool = False) -> list[str]:
     if host:
         return ["ssh", "-T", "-o", "BatchMode=yes", "--", host]
-    return ["colab", "ssh", "-s", session, "--"]
+    return [*colab_cli(adc), "ssh", "-s", session, "--"]
 
 
 def worker(commit: str, frames: int | None, sequence: str) -> str:
@@ -138,6 +142,11 @@ def execute(ssh: list[str], token: str, script: str, target: Path, seconds: int)
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--adc",
+        action="store_true",
+        help="Use Google Application Default Credentials for all Colab commands",
+    )
     parser.add_argument("--commit", required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--host", help="Existing SSH destination instead of a new Colab runtime")
@@ -181,7 +190,8 @@ def main() -> None:
         root.mkdir(parents=True)
         manifest.write_text(json.dumps(config, indent=2))
     session = "slam-" + secrets.token_hex(8)
-    ssh = transport(args.host, session)
+    cli = colab_cli(args.adc)
+    ssh = transport(args.host, session, args.adc)
     owned = False
     pending = root / "pending.json"
     if args.recover:
@@ -194,11 +204,11 @@ def main() -> None:
             parser.error("Invalid pending ID")
         attempt = root / f"attempt-{token}"
         if not attempt.exists():
-            code = transfer(transport(args.host, session), f".slam-lab/{token}", attempt)
+            code = transfer(transport(args.host, session, args.adc), f".slam-lab/{token}", attempt)
         else:
             code = int((attempt / "done").read_text())
         if not args.host:
-            subprocess.run(["colab", "stop", "-s", session], check=True)
+            subprocess.run([*cli, "stop", "-s", session], check=True)
         pending.unlink()
         if code:
             raise RuntimeError(f"Recovered failed trial in {attempt}")
@@ -216,7 +226,7 @@ def main() -> None:
             token = secrets.token_hex(8)
             if not args.host and not owned:
                 print(f"Creating {session}", flush=True)
-                subprocess.run(["colab", "new", "-s", session, "--gpu", args.gpu], check=True)
+                subprocess.run([*cli, "new", "-s", session, "--gpu", args.gpu], check=True)
                 owned = True
             print(f"Trial {i}, remote .slam-lab/{token}", flush=True)
             attempt = root / f"attempt-{token}"
@@ -235,7 +245,7 @@ def main() -> None:
                     f"Transfer incomplete. Recover promptly from {session} using {pending}, then stop it."
                 )
             else:
-                subprocess.run(["colab", "stop", "-s", session], check=True)
+                subprocess.run([*cli, "stop", "-s", session], check=True)
 
 
 if __name__ == "__main__":
