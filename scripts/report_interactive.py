@@ -14,7 +14,7 @@ from plotly.subplots import make_subplots
 
 from slam_lab.benchmark import trajectory_diagnostics
 from slam_lab.evaluation import evaluate, read_tum
-from slam_lab.experiment_tracking import resource_history
+from slam_lab.experiment_tracking import resource_history, trial_name
 
 
 def report(root: Path, output: Path) -> None:
@@ -109,7 +109,7 @@ def report(root: Path, output: Path) -> None:
     )
     for i, (path, result) in enumerate(zip(paths, results, strict=True)):
         directory = path.parent
-        name = directory.name if "approach" in result else directory.parent.name
+        name = trial_name(directory)
         color = colors[i % len(colors)]
         profile = json.loads((directory / "profile/summary.json").read_text())
         for label, filename, dash in [
