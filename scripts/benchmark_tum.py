@@ -38,6 +38,11 @@ def run(stack: ExitStack) -> None:
         action="store_true",
         help="Release frames at source timestamps and record pose deadlines",
     )
+    parser.add_argument(
+        "--trt-mlp",
+        action="store_true",
+        help="Execute DA3-Small DINO feed-forward layers with TensorRT",
+    )
     parser.add_argument("--native-tracker", type=Path)
     parser.add_argument("--keyframe-interval", type=int, default=16)
     parser.add_argument("--stride", type=int, default=10, help="Sample every Nth RGB frame")
@@ -62,6 +67,8 @@ def run(stack: ExitStack) -> None:
     parser.add_argument("--async-backend", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument("--max-pending-windows", type=int, default=2)
     args = parser.parse_args()
+    if args.trt_mlp and args.device != "cuda":
+        parser.error("TensorRT requires --device cuda")
     tracker = NativeTracker(args.native_tracker) if args.native_tracker else None
     if args.keyframe_interval < 2:
         parser.error("keyframe interval must be at least two")
@@ -147,6 +154,12 @@ def run(stack: ExitStack) -> None:
     if gpu is not None:
         torch.cuda.synchronize()
     metadata["model_load_s"] = time.perf_counter() - started
+    if args.trt_mlp:
+        from slam_lab.trt_mlp import install
+
+        started = time.perf_counter()
+        metadata["tensorrt"] = install([frontend.model, backend.model])
+        metadata["tensorrt"]["build_and_verify_s"] = time.perf_counter() - started
     if args.warmup:
         image = np.random.default_rng(0).integers(0, 256, (240, 320, 3), dtype=np.uint8)
         frames = [Frame(i, i / 30, np.roll(image, i * 4, axis=1)) for i in range(2)]

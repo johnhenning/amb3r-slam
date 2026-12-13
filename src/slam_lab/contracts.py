@@ -162,6 +162,7 @@ class BenchmarkResult(TypedDict):
 
 
 class BenchmarkEnvironment(TypedDict):
+    tensorrt: NotRequired[JsonObject]
     tracker_sha256: NotRequired[str]
     device: NotRequired[str]
     gpu: NotRequired[JsonObject]
