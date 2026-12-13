@@ -12,6 +12,8 @@ import json
 import platform
 import time
 from collections.abc import Sequence
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 from dataclasses import asdict
 from importlib.metadata import version
 from pathlib import Path
@@ -200,6 +202,7 @@ def run_tum_sequence(
     paced: bool = False,
     tracker: NativeTracker | None = None,
     keyframe_interval: int = 16,
+    overlap_keys: bool = False,
 ) -> BenchmarkResult:
     """Run one sequence; preserve raw trajectories, timing, and evaluation metadata.
 
@@ -220,20 +223,28 @@ def run_tum_sequence(
     corrections: list[JsonObject] = []
     with ReplayProfiler(output / "profile", tree=gpu is not None, gpu=gpu) as profile:
         started = time.perf_counter()
-        with SlamSystem(
-            frontend,
-            backend,
-            output / "runtime",
-            config,
-            asynchronous=asynchronous,
-            max_pending_windows=max_pending_windows,
-        ) as system:
+        with (
+            SlamSystem(
+                frontend,
+                backend,
+                output / "runtime",
+                config,
+                asynchronous=asynchronous,
+                max_pending_windows=max_pending_windows,
+            ) as system,
+            ExitStack() as resources,
+        ):
             system.frontend.model = _TimedModel(profile, "frontend.inference", frontend)
             system.backend.model = _TimedModel(profile, "backend.inference", backend)
+            if overlap_keys and tracker is None:
+                raise ValueError("Key overlap requires a native tracker")
+            worker = (
+                resources.enter_context(ThreadPoolExecutor(max_workers=1)) if overlap_keys else None
+            )
             stream = (
                 system
                 if tracker is None
-                else Hybrid(system, keyframe_interval, profile.wrap("sparse.pnp", tracker))
+                else Hybrid(system, keyframe_interval, profile.wrap("sparse.pnp", tracker), worker)
             )
             apply_update = system._apply
 
@@ -271,6 +282,8 @@ def run_tum_sequence(
                 if index % 10 == 0:
                     print(f"{directory.name}: {index + 1}/{len(samples)}", flush=True)
             last_push = time.perf_counter()
+            if isinstance(stream, Hybrid):
+                stream.drain()
         ended = time.perf_counter()
         elapsed = ended - started
     if isinstance(stream, Hybrid):

@@ -97,6 +97,7 @@ class RunStatistics(TypedDict):
     keyframes: NotRequired[int]
     sparse_failures: NotRequired[int]
     keyframe_interval: NotRequired[int]
+    overlap_keys: NotRequired[bool]
     final_drain_s: NotRequired[float]
     realtime_factor: NotRequired[float]
     deadlines: NotRequired[int]

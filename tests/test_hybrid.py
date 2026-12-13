@@ -8,7 +8,7 @@ from test_pipeline import OracleModel
 from slam_lab.backend import SlamConfig
 from slam_lab.contracts import Array
 from slam_lab.hybrid import Hybrid, NativeTracker
-from slam_lab.runtime import SlamSystem
+from slam_lab.runtime import SlamSystem, TrackingResult
 from slam_lab.types import Frame
 
 
@@ -51,3 +51,43 @@ def test_native_translation() -> None:
     assert track(a * 0, a, d, k) is None
     with pytest.raises(ValueError):
         track(a, a[:20], d, k)
+
+
+def test_overlapping_key_ownership(tmp_path: Path) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    release = Event()
+    with SlamSystem(OracleModel(), OracleModel(), tmp_path) as core, ThreadPoolExecutor(1) as pool:
+        pool.submit(release.wait, 5)
+        stream = Hybrid(core, 2, lambda *_: np.eye(4), pool)
+        try:
+            for i in range(4):
+                stream.push(Frame(i, i / 30, np.zeros((32, 32, 3), np.uint8)))
+            assert stream.keys == [0, 2]
+            assert [i for i, _ in stream.offsets] == [0, 0, 1, 0]
+        finally:
+            release.set()
+        stream.drain()
+        assert core.count == 2
+    np.testing.assert_allclose(stream.trajectory()[stream.keys], core.trajectory())
+
+
+def test_overlapping_failure(tmp_path: Path) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
+    with (
+        pytest.raises(RuntimeError, match="failed key"),
+        SlamSystem(OracleModel(), OracleModel(), tmp_path) as core,
+        ThreadPoolExecutor(1) as pool,
+    ):
+        stream = Hybrid(core, 2, lambda *_: np.eye(4), pool)
+        for i in range(2):
+            stream.push(Frame(i, i / 30, np.zeros((32, 32, 3), np.uint8)))
+
+        def fail(frame: Frame) -> TrackingResult:
+            raise RuntimeError("failed key")
+
+        core.push = fail
+        stream.push(Frame(2, 2 / 30, np.zeros((32, 32, 3), np.uint8)))
+        stream.drain()

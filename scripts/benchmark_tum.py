@@ -43,6 +43,7 @@ def run(stack: ExitStack) -> None:
         action="store_true",
         help="Execute DA3-Small DINO feed-forward layers with TensorRT",
     )
+    parser.add_argument("--overlap-keys", action="store_true")
     parser.add_argument("--native-tracker", type=Path)
     parser.add_argument("--keyframe-interval", type=int, default=16)
     parser.add_argument("--stride", type=int, default=10, help="Sample every Nth RGB frame")
@@ -67,6 +68,8 @@ def run(stack: ExitStack) -> None:
     parser.add_argument("--async-backend", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument("--max-pending-windows", type=int, default=2)
     args = parser.parse_args()
+    if args.overlap_keys and not args.native_tracker:
+        parser.error("--overlap-keys needs --native-tracker")
     if args.trt_mlp and args.device != "cuda":
         parser.error("TensorRT requires --device cuda")
     tracker = NativeTracker(args.native_tracker) if args.native_tracker else None
@@ -187,6 +190,7 @@ def run(stack: ExitStack) -> None:
                     gpu=sampler,
                     paced=args.paced,
                     tracker=tracker,
+                    overlap_keys=args.overlap_keys,
                     keyframe_interval=args.keyframe_interval,
                     stride=args.stride,
                     asynchronous=args.async_backend,
