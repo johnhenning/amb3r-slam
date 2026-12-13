@@ -1,0 +1,242 @@
+"""Mac-side GPU trial orchestration. Use only trusted Linux hosts and commits."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import re
+import secrets
+import shlex
+import subprocess
+import tarfile
+import tempfile
+import time
+from pathlib import Path
+
+MODEL = "e08cab65ca0ec38e7826075418411ab90cab4da3"
+REPO = "https://github.com/johnhenning/slam-lab.git"
+
+
+def transport(host: str | None, session: str) -> list[str]:
+    if host:
+        return ["ssh", "-T", "-o", "BatchMode=yes", "--", host]
+    return ["colab", "ssh", "-s", session, "--"]
+
+
+def worker(commit: str, frames: int | None, sequence: str) -> str:
+    """Run inside a unique attempt directory. Keep caches outside artifacts."""
+    if not re.fullmatch("[0-9a-f]{40}", commit):
+        raise ValueError("Expected full commit SHA")
+    if frames is not None and frames < 3:
+        raise ValueError("Need three or more sampled frames")
+    cap = "" if frames is None else f"--max-frames {frames}"
+    return f"""set -euo pipefail
+out=$PWD/artifacts
+cache=$HOME/.cache/slam-lab
+mkdir -p "$cache"
+export HF_HOME="$cache/hf" HF_HUB_DISABLE_IMPLICIT_TOKEN=1
+export OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2 MKL_NUM_THREADS=2 PYTHONHASHSEED=0
+nvidia-smi > "$out/hardware.txt"
+df -h . >> "$out/hardware.txt"
+lscpu >> "$out/hardware.txt"
+git init -q source
+cd source
+git fetch -q --depth=1 {REPO} {commit}
+git checkout -q --detach FETCH_HEAD
+git rev-parse HEAD > "$out/commit"
+test "$(cat "$out/commit")" = {commit}
+sha256sum uv.lock > "$out/lock.sha256"
+python3 -m pip install --disable-pip-version-check --target ../tools uv==0.12.17
+export PATH="$PWD/../tools/bin:$PATH"
+uv --version > "$out/uv.txt"
+uv sync --locked --extra benchmark --extra da3 --extra gpu
+uv pip list --format json > "$out/packages.json"
+.venv/bin/python -u -c 'import torch
+from slam_lab.gpu import cuda_monitor
+print(torch.__version__,torch.version.cuda)
+with cuda_monitor() as (hardware,sample):
+    print(hardware)
+    x = torch.arange(16, device="cuda").reshape(4,4).float()
+    torch.testing.assert_close((x @ x.T).cpu(), x.cpu() @ x.cpu().T)
+    print(sample())' > "$out/probe.txt"
+.venv/bin/python -u scripts/benchmark_tum.py --device cuda --warmup --download \\
+ --data "$cache/tum" --sequences {shlex.quote(sequence)} --revision {MODEL} {cap} \\
+ --output "$out/replay"
+"""
+
+
+def launch(directory: str, script: str, seconds: int) -> str:
+    # mkdir is the idempotency guard if SSH drops after starting the job.
+    task = f"""timeout -k 30 {seconds} bash -c {shlex.quote(script)}
+status=$?
+echo "$status" > artifacts/status
+mv artifacts/status done
+"""
+    return f"""set -e
+umask 077
+mkdir -p .slam-lab
+if mkdir {directory} 2>/dev/null; then
+  cd {directory}
+  mkdir artifacts
+  nohup bash -c {shlex.quote(task)} </dev/null >artifacts/trial.log 2>&1 &
+fi"""
+
+
+def transfer(ssh: list[str], directory: str, target: Path) -> int:
+    """Publish the trial atomically after a complete, regular-file-only transfer."""
+    with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
+        archive = Path(tmp) / "trial.tar.gz"
+        with archive.open("wb") as stream:
+            subprocess.run(
+                [*ssh, f"cd {directory} && tar --exclude=runtime -czf - done artifacts"],
+                stdout=stream,
+                check=True,
+                timeout=300,
+                stdin=subprocess.DEVNULL,
+            )
+        bundle = Path(tmp) / "bundle"
+        with tarfile.open(archive, "r:gz") as source:
+            for entry in source:
+                if not (entry.isfile() or entry.isdir()):
+                    raise ValueError("Unexpected non-file in trial archive")
+                source.extract(entry, bundle, filter="data")
+        code = int((bundle / "done").read_text())
+        if code == 0 and not list(bundle.glob("artifacts/replay/*/results.json")):
+            raise ValueError("Missing replay metrics")
+        bundle.rename(target)
+        return code
+
+
+def execute(ssh: list[str], token: str, script: str, target: Path, seconds: int) -> int:
+    if not re.fullmatch("[a-f0-9]{16}", token):
+        raise ValueError("Invalid attempt ID")
+    directory = f".slam-lab/{token}"
+    deadline = time.monotonic() + seconds + 120
+    for attempt in range(4):
+        try:
+            subprocess.run(
+                [*ssh, launch(directory, script, seconds)],
+                check=True,
+                timeout=90,
+                stdin=subprocess.DEVNULL,
+            )
+            wait = f"cd {directory} && while ! test -f done; do sleep 3; done"
+            subprocess.run(
+                [*ssh, wait],
+                check=True,
+                timeout=max(1, deadline - time.monotonic()),
+                stdin=subprocess.DEVNULL,
+            )
+            return transfer(ssh, directory, target)
+        except (subprocess.SubprocessError, tarfile.TarError, EOFError):
+            if attempt == 3 or time.monotonic() >= deadline:
+                raise
+            time.sleep(5 * (attempt + 1))
+    raise AssertionError("unreachable")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--commit", required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--host", help="Existing SSH destination instead of a new Colab runtime")
+    parser.add_argument("--gpu", choices=["L4", "T4"], default="L4")
+    parser.add_argument(
+        "--sequence",
+        default="freiburg1_xyz",
+        choices=[
+            "freiburg1_xyz",
+            "freiburg1_desk",
+            "freiburg1_room",
+            "freiburg3_long_office_household",
+        ],
+    )
+    parser.add_argument(
+        "--recover", action="store_true", help="Reconnect to the pending attempt in this output"
+    )
+    parser.add_argument("--repeats", type=int, default=1)
+    parser.add_argument("--timeout", type=int, default=1800)
+    cap = parser.add_mutually_exclusive_group()
+    cap.add_argument("--frames", type=int, default=8)
+    cap.add_argument("--full", action="store_true")
+    args = parser.parse_args()
+    if min(args.repeats, args.timeout) < 1:
+        parser.error("Use positive repeats and timeout")
+    script = worker(args.commit, None if args.full else args.frames, args.sequence)
+    config = dict(
+        commit=args.commit,
+        host=args.host,
+        gpu=None if args.host else args.gpu,
+        script_sha256=hashlib.sha256(script.encode()).hexdigest(),
+        sequence=args.sequence,
+        frames=None if args.full else args.frames,
+    )
+    root = args.output
+    manifest = root / "plan.json"
+    if manifest.exists():
+        if json.loads(manifest.read_text()) != config:
+            parser.error("Choose a new output for a changed plan")
+    else:
+        root.mkdir(parents=True)
+        manifest.write_text(json.dumps(config, indent=2))
+    session = "slam-" + secrets.token_hex(8)
+    ssh = transport(args.host, session)
+    owned = False
+    pending = root / "pending.json"
+    if args.recover:
+        record = json.loads(pending.read_text())
+        token = record["token"]
+        session = record["session"]
+        if not args.host and not re.fullmatch("slam-[a-f0-9]{16}", session):
+            parser.error("Invalid session")
+        if not re.fullmatch("[a-f0-9]{16}", token):
+            parser.error("Invalid pending ID")
+        attempt = root / f"attempt-{token}"
+        if not attempt.exists():
+            code = transfer(transport(args.host, session), f".slam-lab/{token}", attempt)
+        else:
+            code = int((attempt / "done").read_text())
+        if not args.host:
+            subprocess.run(["colab", "stop", "-s", session], check=True)
+        pending.unlink()
+        if code:
+            raise RuntimeError(f"Recovered failed trial in {attempt}")
+        attempt.rename(root / f"trial-{int(record['trial']):03d}")
+        return
+    if pending.exists():
+        parser.error(f"Unretrieved attempt. Review {pending} before starting another session.")
+    try:
+        for i in range(1, args.repeats + 1):
+            target = root / f"trial-{i:03d}"
+            if (target / "done").is_file() and (target / "done").read_text().strip() == "0":
+                continue
+            if target.exists():
+                raise FileExistsError(target)
+            token = secrets.token_hex(8)
+            if not args.host and not owned:
+                print(f"Creating {session}", flush=True)
+                subprocess.run(["colab", "new", "-s", session, "--gpu", args.gpu], check=True)
+                owned = True
+            print(f"Trial {i}, remote .slam-lab/{token}", flush=True)
+            attempt = root / f"attempt-{token}"
+            pending.write_text(
+                json.dumps(dict(session=session if owned else None, token=token, trial=i))
+            )
+            code = execute(ssh, token, script, attempt, args.timeout)
+            pending.unlink()
+            if code:
+                raise RuntimeError(f"Trial exited {code}. See {attempt}/artifacts/trial.log")
+            attempt.rename(target)
+    finally:
+        if owned:
+            if pending.exists():
+                print(
+                    f"Transfer incomplete. Recover promptly from {session} using {pending}, then stop it."
+                )
+            else:
+                subprocess.run(["colab", "stop", "-s", session], check=True)
+
+
+if __name__ == "__main__":
+    main()
