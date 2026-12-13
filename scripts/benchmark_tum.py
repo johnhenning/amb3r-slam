@@ -34,6 +34,11 @@ def main() -> None:
 def run(stack: ExitStack) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
+        "--native-schedule",
+        action="store_true",
+        help="Dispatch all paced frames with the optional robotics_runtime C++ extension",
+    )
+    parser.add_argument(
         "--paced",
         action="store_true",
         help="Release frames at source timestamps and record pose deadlines",
@@ -68,6 +73,8 @@ def run(stack: ExitStack) -> None:
     parser.add_argument("--async-backend", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument("--max-pending-windows", type=int, default=2)
     args = parser.parse_args()
+    if args.native_schedule and not args.paced:
+        parser.error("--native-schedule needs --paced")
     if args.overlap_keys and not args.native_tracker:
         parser.error("--overlap-keys needs --native-tracker")
     if args.trt_mlp and args.device != "cuda":
@@ -189,6 +196,7 @@ def run(stack: ExitStack) -> None:
                     max_frames=args.max_frames,
                     gpu=sampler,
                     paced=args.paced,
+                    native_schedule=args.native_schedule,
                     tracker=tracker,
                     overlap_keys=args.overlap_keys,
                     keyframe_interval=args.keyframe_interval,

@@ -94,6 +94,7 @@ class GraphReport(TypedDict):
 
 
 class RunStatistics(TypedDict):
+    release_scheduler: NotRequired[str]
     keyframes: NotRequired[int]
     sparse_failures: NotRequired[int]
     keyframe_interval: NotRequired[int]

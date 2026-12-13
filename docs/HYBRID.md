@@ -63,3 +63,18 @@ tracker digest and invocation. No serialized engine or model is committed.
   engine build with per-block probes and warm-up are separate from replay.
   Replay includes graph drain. The two model contexts never share mutable
   execution state. Worker scheduling can change key selection and accuracy.
+
+## Optional C++ release scheduler
+
+The default --paced loop uses Python. An installation of the trusted
+robotics_runtime extension with the replay API enables --paced --native-schedule.
+This option runs decode and push on the original caller, including late frames.
+Keep the same model, input hashes, hardware and graph settings for comparisons.
+The extension is supplied separately and is never downloaded by this flag.
+
+For either scheduler, release.csv contains target release, callback entry and
+pose availability in seconds from one host epoch. This includes native setup
+and GIL reacquisition. deadlines.csv remains the scoring source. Native
+dispatch.csv uses a separate steady clock epoch after schedule preparation.
+It includes callback bookkeeping and an unbounded last deadline sentinel.
+Do not compare raw epochs or count the last frame in deadline scores.
