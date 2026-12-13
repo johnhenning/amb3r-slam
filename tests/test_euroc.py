@@ -67,3 +67,15 @@ def test_native_openvins(tmp_path: Path) -> None:
     assert result["metrics"]["final"]["alignment_scale"] == 1
     assert 0 < result["estimate_fraction"] < 1
     assert result["statistics"]["resumed_estimates"] == 0
+
+
+def test_window_endpoints(tmp_path: Path) -> None:
+    data = Euroc.__new__(Euroc)
+    data.root = tmp_path
+    data.start_frame = 2
+    data.frames = [["20", "a.png"], ["30", "b.png"]]
+    (tmp_path / "imu0").mkdir()
+    (tmp_path / "imu0/data.csv").write_text("".join(f"{t},1,2,3,4,5,6\n" for t in range(0, 50, 5)))
+    assert [p.stamp_ns for p in data.inertial()] == [15, 20, 25, 30, 35]
+    with pytest.raises(ValueError, match="Negative"):
+        Euroc(tmp_path, start_frame=-1)
