@@ -57,6 +57,7 @@ class SlamConfig:
     enable_long_context: bool = True
     whiten: bool = True
     graph_iterations: int = 25
+    batched_graph: bool = False
 
     def __post_init__(self) -> None:
         if self.window < 6 or self.window % 3:
@@ -184,7 +185,9 @@ class HierarchicalBackend:
         self.store = FrameStore(self.directory / "frames")
         self.submap_directory = self.directory / "submaps"
         self.submap_directory.mkdir(exist_ok=True)
-        self.graph = PoseGraph(metric=config.metric, whiten=config.whiten)
+        self.graph = PoseGraph(
+            metric=config.metric, whiten=config.whiten, batched=config.batched_graph
+        )
         self.retrieval: CandidateRetriever = LoopRetriever(config.loop_exclusion, config.loop_score)
         self.count = 0
         self.rejected = []

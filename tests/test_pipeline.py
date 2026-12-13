@@ -30,8 +30,12 @@ class OracleModel:
 
 
 @pytest.mark.parametrize("asynchronous", [False, True])
-def test_streaming_span_two_and_tail_flush(tmp_path: Path, asynchronous: bool) -> None:
+@pytest.mark.parametrize("batched", [True, False])
+def test_streaming_span_two_and_tail_flush(
+    tmp_path: Path, asynchronous: bool, batched: bool
+) -> None:
     cfg = SlamConfig(
+        batched_graph=batched,
         window=6,
         stride=1,
         enable_loops=False,

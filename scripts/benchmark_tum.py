@@ -32,6 +32,7 @@ def main() -> None:
 
 def run(stack: ExitStack) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--batched-graph", action="store_true")
     parser.add_argument("--device", choices=["cpu", "cuda"], default="cpu")
     parser.add_argument("--max-frames", type=int)
     parser.add_argument(
@@ -139,7 +140,7 @@ def run(stack: ExitStack) -> None:
         if gpu is not None:
             torch.cuda.synchronize()
         metadata["warmup_s"] = time.perf_counter() - started
-    config = SlamConfig(window=12, stride=3)
+    config = SlamConfig(window=12, stride=3, batched_graph=args.batched_graph)
     args.output.mkdir(parents=True)
     (args.output / "environment.json").write_text(json.dumps(metadata, indent=2))
     results = []
