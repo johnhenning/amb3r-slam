@@ -34,3 +34,21 @@ def test_artifacts_exclude_large_caches_and_external_symlinks(tmp_path: Path) ->
         "results.json",
         "runtime/graph_edges.json",
     }
+
+
+def test_external_caches_are_private(tmp_path: Path) -> None:
+    for path in (
+        "runtime/rgb/0.png",
+        "runtime/cam1/1.png",
+        "runtime/input/trial/imu.csv",
+        "runtime/results/cloud.ply",
+        "runtime/upstream.log",
+        "runtime/imu.txt",
+        "runtime/data.h5",
+        "runtime/trial.yaml",
+    ):
+        target = tmp_path / path
+        target.parent.mkdir(exist_ok=True, parents=True)
+        target.write_bytes(b"sensor data")
+    (tmp_path / "rig.json").write_text("{}")
+    assert artifact_files(tmp_path) == [tmp_path / "rig.json"]

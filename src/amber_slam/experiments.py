@@ -140,6 +140,12 @@ def run_experiment(
         comments="",
     )
     metrics = evaluate(output / "reference.tum", output / "trajectory.tum")
+    scores = {"final": metrics}
+    online = getattr(method, "online", None)
+    if isinstance(online, Trajectory):
+        online.validate(input_times)
+        write_tum(output / "trajectory_online.tum", online.timestamps, online.poses)
+        scores["online"] = evaluate(output / "reference.tum", output / "trajectory_online.tum")
     result: JsonObject = {
         "schema_version": 1,
         "approach": approach,
@@ -157,7 +163,7 @@ def run_experiment(
         "groundtruth_sha256": sha256_file(directory / "groundtruth.txt"),
         "rgb_list_sha256": sha256_file(directory / "rgb.txt"),
         "config": config,
-        "metrics": {"final": metrics},
+        "metrics": scores,
         "statistics": {
             "execution_mode": execution,
             "factory_setup_s": setup_s,

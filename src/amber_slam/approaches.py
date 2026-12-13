@@ -38,6 +38,9 @@ class AmberApproach:
     def finish(self) -> Trajectory:
         self.system.close()
         self.closed = True
+        self.online = Trajectory(
+            np.asarray(self.system.timestamps), np.asarray(self.system.online_poses)
+        )
         return Trajectory(np.asarray(self.system.timestamps), self.system.trajectory())
 
     def close(self) -> None:

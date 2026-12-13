@@ -141,6 +141,7 @@ def test_amber_adapter_drains_and_closes(tmp_path: Path, asynchronous: bool) -> 
             method.push(Frame(i, float(timestamp), np.zeros((32, 32, 3), np.uint8)))
         trajectory = method.finish()
         trajectory.validate(times)
+        method.online.validate(times)
         assert method.system.closed
         assert method.system.last_mapped == 7
     finally:

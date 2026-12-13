@@ -36,7 +36,9 @@ def resource_history(path: Path) -> Iterator[dict[str, float]]:
                 "resources/uss_mib": float(row["uss_bytes"]) / 2**20,
                 "resources/threads": float(row["threads"]),
             }
-            if previous is not None and elapsed > previous[0]:
+            if row.get("descendants"):
+                values["resources/descendants"] = float(row["descendants"])
+            if previous is not None and elapsed > previous[0] and cpu >= previous[1]:
                 values["resources/cpu_percent"] = (
                     100 * (cpu - previous[1]) / (elapsed - previous[0])
                 )
@@ -51,7 +53,29 @@ def artifact_files(directory: Path) -> list[Path]:
         for p in sorted(directory.rglob("*"))
         if p.is_file()
         and not p.is_symlink()
-        and not {"frames", "submaps"}.intersection(p.relative_to(directory).parts)
+        and not {
+            "frames",
+            "submaps",
+            "rgb",
+            "cam0",
+            "cam1",
+            "input",
+            "checkpoints",
+            "point_cache",
+        }.intersection(p.relative_to(directory).parts)
+        and (
+            "runtime" not in p.relative_to(directory).parts
+            or p.name
+            in {
+                "graph_edges.json",
+                "graph_report.json",
+                "trajectory.tum",
+                "trajectory_online.tum",
+                "corrections.json",
+                "loop_corrections.json",
+                "statistics.json",
+            }
+        )
         and p.suffix not in {".npy", ".npz"}
         and p.name != "wandb-export.json"
     ]
@@ -90,7 +114,13 @@ def export_run(
     execution = result["statistics"]["execution_mode"]
     policy = profile["wait_environment"].get("OMP_WAIT_POLICY") or "default"
     cohort = group or directory.parent.parent.name
+    latency_kind = result.get("latency_kind", "tracking")
+    axis = {"spooling": "spooling", "push": "push"}.get(latency_kind, "tracking")
     config = {
+        "latency_kind": latency_kind,
+        "sensor_kinds": result.get("sensor_kinds", {"camera": "rgb"}),
+        "anchor": result.get("anchor", "camera"),
+        "resource_scope": profile.get("resource_scope", "parent"),
         "dataset": result["sequence"],
         "execution_mode": execution,
         "wait_policy": policy,
@@ -117,7 +147,7 @@ def export_run(
         entity=entity,
         id=run_id,
         group=cohort,
-        name=directory.parent.name,
+        name=directory.name if "approach" in result else directory.parent.name,
         job_type="benchmark",
         mode=mode,
         resume="never" if mode == "online" else None,
@@ -131,6 +161,16 @@ def export_run(
         run.summary.update(numeric_metrics(result["metrics"], "accuracy"))
         run.summary.update(numeric_metrics(result["statistics"], "performance"))
         run.summary.update(numeric_metrics(profile, "profile"))
+        run.summary.update(
+            numeric_metrics(
+                {
+                    k: result[k]
+                    for k in ("estimate_fraction", "sampled_gt_match_fraction", "sensor_counts")
+                    if k in result
+                },
+                "coverage",
+            )
+        )
         run.summary["measurement_scope"] = profile["scope"]
         run.summary["artifact_fingerprint"] = digest
         run.define_metric("replay/seconds")
@@ -161,13 +201,13 @@ def export_run(
             run.log({"trajectory/diagnostics": wandb.Image(str(directory / "diagnostics.png"))})
         with (directory / "latency.csv").open() as stream:
             latency = list(csv.DictReader(stream))
-        run.define_metric("tracking/frame")
-        run.define_metric("tracking/push_latency_ms", step_metric="tracking/frame")
+        run.define_metric(f"{axis}/frame")
+        run.define_metric(f"{axis}/push_latency_ms", step_metric=f"{axis}/frame")
         for row in latency:
             run.log(
                 {
-                    "tracking/frame": float(row["frame"]),
-                    "tracking/push_latency_ms": float(row["push_latency_ms"]),
+                    f"{axis}/frame": float(row["frame"]),
+                    f"{axis}/push_latency_ms": float(row["push_latency_ms"]),
                 }
             )
         artifact = wandb.Artifact(

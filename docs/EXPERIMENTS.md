@@ -78,3 +78,9 @@ It validates saved ATE against raw trajectories and rejects comparisons with
 different input/ground-truth hashes, SLAM configurations, source hashes,
 checkpoints, resolutions or thread counts. Hardware and trial order still need
 to be matched by the experiment protocol. Keep HTML results outside Git.
+
+## Calibrated reports
+
+The dashboard accepts both legacy corrected results and neutral final trajectories. It recomputes ATE with the stored alignment and timestamp tolerance. Use a separate report root per matched cohort. Reports reject mixed protocols, sensor sets, revisions and measurement scopes. Each row includes estimated and matched counts. Online poses are plotted only when separately emitted. A spooling chart records input preparation, not tracker latency.
+
+Offline W&B export records modality counts, estimate coverage, waited child CPU, sampled descendants and latency kind. External runtime data, raw sensor files, logs and model caches are excluded. Keep raw traces and results beside the generated HTML for audit.
