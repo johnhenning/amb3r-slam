@@ -43,8 +43,15 @@ class VggtReplayApproach:
     """Spool lossless RGB frames; run upstream in its separate Python environment."""
 
     def __init__(
-        self, output: Path, checkout: Path, python: Path, *, timeout: float = 3600,
-        submap_size: int = 16, max_loops: int = 1, min_disparity: float = 50,
+        self,
+        output: Path,
+        checkout: Path,
+        python: Path,
+        *,
+        timeout: float = 3600,
+        submap_size: int = 16,
+        max_loops: int = 1,
+        min_disparity: float = 50,
     ) -> None:
         self.output = output.resolve()
         self.checkout = checkout.resolve(strict=True)
@@ -58,8 +65,7 @@ class VggtReplayApproach:
         if revision != UPSTREAM_REVISION:
             raise ValueError(f"Expected VGGT revision {UPSTREAM_REVISION}, got {revision}")
         if subprocess.check_output(
-            ["git", "status", "--porcelain", "--untracked-files=no"],
-            cwd=self.checkout, text=True
+            ["git", "status", "--porcelain", "--untracked-files=no"], cwd=self.checkout, text=True
         ).strip():
             raise ValueError("VGGT checkout has tracked modifications")
         self.images = self.output / "rgb"
@@ -68,8 +74,12 @@ class VggtReplayApproach:
         self.closed = False
         self.finished = False
         self.options = [
-            "--submap_size", str(submap_size), "--max_loops", str(max_loops),
-            "--min_disparity", str(min_disparity),
+            "--submap_size",
+            str(submap_size),
+            "--max_loops",
+            str(max_loops),
+            "--min_disparity",
+            str(min_disparity),
         ]
 
     def push(self, frame: Frame) -> None:
@@ -93,11 +103,23 @@ class VggtReplayApproach:
         poses = self.output / "poses.txt"
         with (self.output / "upstream.log").open("wb") as log:
             subprocess.run(
-                [str(self.python), str(self.checkout / "main.py"),
-                 "--image_folder", str(self.images), "--log_results",
-                 "--skip_dense_log", "--log_path", str(poses), *self.options],
-                cwd=self.checkout, stdout=log, stderr=subprocess.STDOUT,
-                stdin=subprocess.DEVNULL, timeout=self.timeout, check=True,
+                [
+                    str(self.python),
+                    str(self.checkout / "main.py"),
+                    "--image_folder",
+                    str(self.images),
+                    "--log_results",
+                    "--skip_dense_log",
+                    "--log_path",
+                    str(poses),
+                    *self.options,
+                ],
+                cwd=self.checkout,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                stdin=subprocess.DEVNULL,
+                timeout=self.timeout,
+                check=True,
             )
         return parse_poses(poses, self.timestamps)
 
@@ -108,7 +130,9 @@ class VggtReplayApproach:
 def create(output: Path, config: JsonObject) -> VggtReplayApproach:
     """Trusted factory; paths point to a separately installed upstream checkout."""
     return VggtReplayApproach(
-        output, Path(str(config["checkout"])), Path(str(config["python"])),
+        output,
+        Path(str(config["checkout"])),
+        Path(str(config["python"])),
         timeout=float(str(config.get("timeout", 3600))),
         submap_size=int(str(config.get("submap_size", 16))),
         max_loops=int(str(config.get("max_loops", 1))),
