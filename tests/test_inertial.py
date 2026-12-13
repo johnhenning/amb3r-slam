@@ -1,0 +1,59 @@
+import numpy as np
+import pytest
+from scipy.spatial.transform import Rotation
+
+from amber_slam.inertial import ErrorStateFilter, Noise, State, consistency, preintegrate, propagate
+from amber_slam.sensors import Imu
+
+noise = Noise(0.01, 0.02, 0.001, 0.003)
+g = np.array([0.0, 0.0, -9.81])
+
+
+def difference(x: State, y: State) -> np.ndarray:
+    return np.r_[
+        x.p - y.p,
+        x.v - y.v,
+        Rotation.from_matrix(y.R.T @ x.R).as_rotvec(),
+        x.bg - y.bg,
+        x.ba - y.ba,
+    ]
+
+
+def test_discrete_jacobian_and_preintegration() -> None:
+    start = State().inject(np.arange(15) * 0.01)
+    obs = Imu(np.array([1.0, 2.0, -0.3]), np.array([0.1, 0.2, 9.0]))
+    x, f, q = propagate(start, obs, 0.03, noise, g)
+    for direction in np.eye(15):
+        perturbed = propagate(start.inject(1e-7 * direction), obs, 0.03, noise, g)[0]
+        np.testing.assert_allclose(difference(perturbed, x) / 1e-7, f @ direction, atol=3e-8)
+    assert np.linalg.eigvalsh(q).min() > -1e-12
+    samples = [(0.01, obs)] * 30
+    delta = preintegrate(samples, noise, start.bg, start.ba)
+    biased = start.inject(np.r_[np.zeros(9), np.ones(6) * 1e-5])
+    for initial in (start, biased):
+        truth = initial
+        for dt, imu in samples:
+            truth = propagate(truth, imu, dt, noise, g)[0]
+        np.testing.assert_allclose(difference(delta.apply(initial, g), truth), 0, atol=1e-9)
+    assert np.linalg.eigvalsh(delta.covariance).min() > 0
+
+
+def test_stationary_update_and_gating() -> None:
+    kf = ErrorStateFilter(State(), np.eye(15), noise, g)
+    for _ in range(20):
+        kf.predict(Imu(np.zeros(3), -g), 0.01)
+    np.testing.assert_allclose(kf.state.p, 0)
+    before = kf.p.copy()
+    assert not kf.update_position(np.full(3, 100.0), np.eye(3), gate=10)[1]
+    np.testing.assert_array_equal(kf.p, before)
+    nis, accepted = kf.update_position(np.ones(3), np.eye(3))
+    assert accepted and nis == pytest.approx(consistency(np.ones(3), before[:3, :3] + np.eye(3))[0])
+    assert np.trace(kf.p) < np.trace(before) and np.linalg.eigvalsh(kf.p).min() > 0
+    with pytest.raises(ValueError):
+        kf.predict(Imu(g, g), -1)
+
+
+def test_seeded_consistency() -> None:
+    rng = np.random.default_rng(7)
+    trials = [consistency(r, np.eye(3)) for r in rng.standard_normal((1000, 3))]
+    assert 0.92 < np.mean([inside for _, inside in trials]) < 0.98
