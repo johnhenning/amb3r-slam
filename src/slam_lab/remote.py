@@ -40,6 +40,7 @@ def worker(
     overlap_keys: bool = False,
     trt_mlp: bool = False,
     install_opencv: bool = False,
+    vggt: str | None = None,
 ) -> str:
     """Run inside a unique attempt directory. Keep caches outside artifacts."""
     if not re.fullmatch("[0-9a-f]{40}", commit):
@@ -78,7 +79,7 @@ uv pip list --format json > "$out/packages-trt.json"
 SLAM_TRT=1 .venv/bin/python -m pytest -q tests/test_trt_mlp.py
 """
         cap += " --trt-mlp"
-    return f"""set -euo pipefail
+    bootstrap = f"""set -euo pipefail
 out=$PWD/artifacts
 cache=$HOME/.cache/slam-lab
 mkdir -p "$cache"
@@ -97,7 +98,16 @@ sha256sum uv.lock > "$out/lock.sha256"
 python3 -m pip install --disable-pip-version-check --target ../tools uv==0.12.17
 export PATH="$PWD/../tools/bin:$PATH"
 uv --version > "$out/uv.txt"
-uv sync --locked --extra benchmark --extra da3 --extra gpu
+"""
+    if vggt is not None:
+        if vggt not in ("smoke", "defaults") or paced or batched_graph or setup:
+            raise ValueError("Choose a VGGT protocol without DA3 options")
+        return bootstrap + (
+            f'bash scripts/vggt_cuda.sh "$out" "$cache" {shlex.quote(sequence)} {vggt} {cap.strip()}\n'
+        )
+    return (
+        bootstrap
+        + f"""uv sync --locked --extra benchmark --extra da3 --extra gpu
 uv pip list --format json > "$out/packages.json"
 .venv/bin/python -u -c 'import torch
 from slam_lab.gpu import cuda_monitor
@@ -111,6 +121,7 @@ with cuda_monitor() as (hardware,sample):
  --data "$cache/tum" --sequences {shlex.quote(sequence)} --revision {MODEL} {cap} \\
  --output "$out/replay"
 """
+    )
 
 
 def launch(directory: str, script: str, seconds: int) -> str:
@@ -208,6 +219,9 @@ def main() -> None:
         "--recover", action="store_true", help="Reconnect to the pending attempt in this output"
     )
     parser.add_argument("--hybrid-interval", type=int, help="Maximum frames between learned keys")
+    parser.add_argument(
+        "--vggt", choices=("defaults", "smoke"), help="Offline CUDA VGGT-SLAM with retrieval"
+    )
     parser.add_argument("--overlap-keys", action="store_true")
     parser.add_argument("--trt-mlp", action="store_true")
     parser.add_argument("--stride", type=int, default=10, help="Sample every Nth source frame")
@@ -237,6 +251,7 @@ def main() -> None:
         hybrid_interval=args.hybrid_interval,
         overlap_keys=args.overlap_keys,
         trt_mlp=args.trt_mlp,
+        vggt=args.vggt,
         install_opencv=args.host is None and args.hybrid_interval is not None,
     )
     config = dict(
@@ -249,6 +264,8 @@ def main() -> None:
     )
     if args.stride != 10 or args.paced or args.batched_graph:
         config.update(stride=args.stride, paced=args.paced, batched_graph=args.batched_graph)
+    if args.vggt:
+        config.update(vggt=args.vggt)
     if args.hybrid_interval or args.trt_mlp:
         config.update(
             hybrid_interval=args.hybrid_interval,

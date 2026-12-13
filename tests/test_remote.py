@@ -150,3 +150,15 @@ def test_hybrid_provisioning() -> None:
         assert "--native-tracker track.so --keyframe-interval 12 --overlap-keys --trt-mlp" in cmd
     with pytest.raises(ValueError, match="hybrid interval"):
         remote.worker("d" * 40, 8, "freiburg1_xyz", overlap_keys=True)
+
+
+def test_vggt_uses_pinned_separate_environment() -> None:
+    script = remote.worker("d" * 40, None, "freiburg1_xyz", stride=1, vggt="defaults")
+    assert "freiburg1_xyz defaults --stride 1" in script
+    assert "benchmark_tum.py" not in script
+    assert "freiburg1_xyz smoke --max-frames 5" in remote.worker(
+        "d" * 40, 5, "freiburg1_xyz", vggt="smoke"
+    )
+    subprocess.run(["bash", "-n", "scripts/vggt_cuda.sh"], check=True)
+    with pytest.raises(ValueError, match="VGGT"):
+        remote.worker("d" * 40, 8, "freiburg1_xyz", vggt="defaults", paced=True)
