@@ -117,3 +117,12 @@ the L4 Small/Small protocol at stride ten and resolution 168. The exporter
 recomputes both alignments, checks stored ATE and associates each error
 with the sampled frame. No credentials, model files, images or raw command
 lines are needed. Review source reports before publishing any new snapshot.
+
+For the Robotics tab use
+`uv run --no-sync python scripts/export_robotics.py reports/robot.js`
+and replace dist/robot.js in the same private Site. It expects completed
+reports/l4-batch/bundle and reports/l4-paced/bundle archives with per-trial
+directories under artifacts, original metrics, environment and deadline
+traces. It verifies ground truth, model, sampling, pose error and deadline
+counts. Keep the two capacity trials on consecutive images and sampled
+routes separate. The published viewer is a snapshot.
