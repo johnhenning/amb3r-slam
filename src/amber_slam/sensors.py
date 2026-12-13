@@ -92,6 +92,7 @@ class Imu:
 class Lidar:
     xyz: Array  # sensor frame, meters
     offsets_ns: Array  # from scan start
+    rings: Array | None = None  # channel per point for spinning LiDAR
 
 
 @dataclass(frozen=True)
@@ -166,6 +167,13 @@ class Packet:
             if isinstance(v, Lidar):
                 if v.xyz.shape != (n, 3) or not np.isfinite(v.xyz).all():
                     raise ValueError("Invalid LiDAR points")
+                if v.rings is not None and (
+                    v.rings.shape != (n,)
+                    or v.rings.dtype.kind not in "iu"
+                    or np.any(v.rings < 0)
+                    or np.any(v.rings > 65535)
+                ):
+                    raise ValueError("Invalid LiDAR channels")
             elif (
                 v.xy.shape != (n, 2)
                 or v.xy.dtype.kind not in "iu"
