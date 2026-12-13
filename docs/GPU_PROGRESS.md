@@ -204,3 +204,69 @@ deadline trace to assess responsiveness. The first batched xyz run's
 frontend reconstruction median alone was 75 ms. Test sparse inter-frame
 tracking and lower-frequency mapping separately before drawing conclusions
 about native-rate performance.
+
+## Hybrid tracking · Colab L4, 2026-12-13
+
+See [hybrid setup](HYBRID.md) for the protocol. PRs #40–43 add the C++
+tracker, optional TensorRT DINO MLPs, overlap and controller options.
+PR #44 exports matched cohorts. PR #45 constrains the correction rotation
+to SO(3). PR #46 requests FP32 accumulation on FP16 GEMM inputs.
+
+The same L4 processed 798 consecutive RGB images over 26.572 seconds on
+TUM fr1 xyz. DA3-Small, size 168, stride one, two CPU math threads,
+seed zero, batched graph, two-view warm-up and fresh processes. Input
+manifest SHA-256 `19c771ac56c736b2faf971ac1dcfed142456c991f71a782a74c060b4bf9e27e9`.
+The dense control used d528df3. The hybrid used d618d48, changing only the
+optional TensorRT module and its test. All other package source digests
+match. Trial order was dense, hybrid TRT, hybrid PyTorch, hybrid TRT and
+paced hybrid TRT. All hybrids use overlap with an interval of 16. Keys
+depend on sparse tracking success and worker timing.
+
+| Trial | FPS | Push p50 / p95 / p99 ms | Online / corrected ATE m | Online RPE m | Late |
+|---|---:|---:|---:|---:|---:|
+| Dense | 1.45 | 131.2 / 3444.5 / 4058.9 | 0.1726 / 0.1603 | 0.0290 | — |
+| TRT 2 | 39.72 | 6.8 / 16.7 / 105.8 | 0.1486 / 0.1409 | 0.0224 | — |
+| TRT paced | 29.08 | 6.6 / 24.5 / 93.0 | 0.1355 / 0.1217 | 0.0296 | 314/797 |
+| TRT 1 | 39.66 | 6.9 / 18.2 / 91.7 | 0.1491 / 0.1405 | 0.0224 | — |
+| PyTorch hybrid | 38.09 | 6.8 / 41.8 / 167.9 | 0.1472 / 0.1586 | 0.0274 | — |
+
+Dense replay spent 417.4 s in backpressure waits across 198 submaps.
+Both unpaced TensorRT hybrid trials processed 61 keys. In paced hybrid
+replay, median / p95 / p99 pose delay was 20.3 / 233.6 / 357.2 ms, measured
+from scheduled release. Median key push took 61.4 ms versus 6.4 ms on
+other frames. Of 41 late streaks, 23 began on keys. The longest streak
+spanned 30 frames. Capacity exceeded 30 FPS while deadlines remained
+unreliable. This is a replay experiment, not a live-control validation.
+
+Push excludes image decoding. Throughput includes decoding and final drain.
+Paced FPS includes sensor waits. The last image has no next deadline.
+ATE and consecutive-pose translation RPE are Sim(3)-aligned RMSE on
+796 matched poses. Two images lack a ground-truth match within 20 ms.
+Only the two unpaced TRT trials repeat. Treat the control and PyTorch
+results as descriptive. Sparse mapping changes the graph size and time
+span. Avoid attributing the whole throughput difference to TensorRT.
+
+### Failure history and handoff
+
+- The initial sparse prototype produced extreme translations on two
+  frames. Rechecking the refined PnP support and limiting relative motion
+  replaced those estimates with learned recovery. A synthetic C++ check
+  covers the divergent pose. Do not use h40 or h41 as baselines.
+- Before #45, dense replay failed during a delayed correction after
+  logging frame 241. Graph node scales were finite. A synthetic sequence
+  reproduced numerical overflow from repeatedly composing rotations
+  with small nonorthogonality. The rigid update completed the full route
+  with no scale retries. This is evidence for the fix, not a proof of
+  the original failure mechanism.
+- An engine build failed the synthetic pointwise check on 6/41856 values.
+  Three builds passed after #46 with unchanged tolerances. Pre-fix results
+  for 80 matched frames remain separate from the final full-route cohort.
+- Local bundles under reports/l4-control and reports/l4-accum contain the
+  full measured comparison. reports/l4-matched contains earlier prefix and
+  synchronous trials. reports/l4-overlap and reports/l4-rigid include failed
+  attempts. Preserve failure logs. Export using scripts/export_robotics.py
+  with --hybrid and a fresh output path. Machine-local logs are ignored.
+- Next measure sparse recovery latency and queue delays on other sequences
+  before choosing robot settings. Full upstream VGGT CUDA and long EuRoC
+  VIO remain pending. Neither live robot performance nor independent paper
+  reproduction has been established.
