@@ -6,6 +6,25 @@
 #include <cmath>
 #include <vector>
 
+// OpenCV reports the consensus before its final iterative refinement.
+// Recheck the actual output against the full set of tracked points.
+static int support(const std::vector<cv::Point3f>& xyz,
+                   const std::vector<cv::Point2f>& pixels, const cv::Matx33d& K,
+                   const cv::Matx33d& R, const cv::Vec3d& t, double tolerance) {
+    int valid = 0;
+    const double baseline = cv::norm(t);
+    for (size_t i = 0; i < xyz.size(); ++i) {
+        const auto& p = xyz[i];
+        // Sparse motion is local. Reconstruct a new key for large displacements.
+        if (baseline > 0.5*p.z) continue;
+        auto uv = K*(R*cv::Vec3d(p.x,p.y,p.z) + t);
+        if (uv[2] <= 0) continue;
+        double dx = uv[0]/uv[2] - pixels[i].x, dy = uv[1]/uv[2] - pixels[i].y;
+        if (dx*dx + dy*dy <= tolerance*tolerance) ++valid;
+    }
+    return valid >= 15 && 2*valid >= int(xyz.size()) ? valid : 0;
+}
+
 // Return inlier count, 0 for lost tracking, -1 for a native failure.
 extern "C" int track_rgb(const unsigned char* key, const unsigned char* image,
                          int h, int w, const float* depth, int rows, int cols,
@@ -16,6 +35,14 @@ extern "C" int track_rgb(const unsigned char* key, const unsigned char* image,
                      cv::COLOR_RGB2GRAY);
         cv::cvtColor(cv::Mat(h, w, CV_8UC3, const_cast<unsigned char*>(image)), b,
                      cv::COLOR_RGB2GRAY);
+        double tolerance = 3.0;
+        if (w >= 640 && h >= 400) {
+            w /= 2;
+            h /= 2;
+            cv::resize(a, a, cv::Size(w,h), 0, 0, cv::INTER_AREA);
+            cv::resize(b, b, cv::Size(w,h), 0, 0, cv::INTER_AREA);
+            tolerance = 1.75;
+        }
         std::vector<cv::Point2f> p, q, back, pixels;
         cv::goodFeaturesToTrack(a, p, 300, 0.01, 9);
         if (p.size() < 15) return 0;
@@ -41,21 +68,19 @@ extern "C" int track_rgb(const unsigned char* key, const unsigned char* image,
         cv::Vec3d r, t;
         std::vector<int> inliers;
         if (!cv::solvePnPRansac(xyz, pixels, K, cv::noArray(), r, t, false, 80,
-                                3.0, 0.995, inliers, cv::SOLVEPNP_ITERATIVE) ||
+                                tolerance, 0.995, inliers, cv::SOLVEPNP_ITERATIVE) ||
             inliers.size() < 15 || 2*inliers.size() < xyz.size()) return 0;
         cv::Matx33d R;
         cv::Rodrigues(r, R);
         auto center = -(R.t()*t);
         if (!cv::checkRange(R) || !cv::checkRange(center)) return 0;
-        int positive = 0;
-        for (int i : inliers)
-            positive += R(2,0)*xyz[i].x + R(2,1)*xyz[i].y + R(2,2)*xyz[i].z + t[2] > 0;
-        if (positive*10 < 9*int(inliers.size())) return 0;
+        int valid = support(xyz, pixels, K, R, t, tolerance);
+        if (!valid) return 0;
         for (int i = 0; i < 3; ++i) {
             for (int j = 0; j < 3; ++j) pose[4*i+j] = R(j,i);
             pose[4*i+3] = center[i];
         }
-        return int(inliers.size());
+        return valid;
     } catch (...) {
         return -1;
     }

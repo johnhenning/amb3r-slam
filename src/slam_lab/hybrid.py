@@ -70,6 +70,7 @@ class Hybrid:
             raise ValueError("Hybrid requires a fresh monocular system and interval >= 2")
         self.core = core
         core.frontend.capture_geometry = True
+        core.store.compress = False
         self.track = track
         self.interval = interval
         self.keys: list[int] = []

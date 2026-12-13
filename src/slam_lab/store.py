@@ -16,6 +16,7 @@ class FrameStore:
         self.path = Path(path)
         self.path.mkdir(parents=True, exist_ok=True)
         self.capacity = capacity
+        self.compress = True
         self.cache: OrderedDict[int, Frame] = OrderedDict()
 
     def put(self, frame: Frame) -> None:
@@ -24,7 +25,8 @@ class FrameStore:
             value = getattr(frame, key)
             if value is not None:
                 data[key] = value
-        np.savez_compressed(self.path / f"{frame.index:08d}.npz", **data)
+        save = np.savez_compressed if self.compress else np.savez
+        save(self.path / f"{frame.index:08d}.npz", **data)
         self._cache(frame)
 
     def _cache(self, frame: Frame) -> None:
