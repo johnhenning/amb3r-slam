@@ -2,7 +2,7 @@
 
 ## Multi-sensor validation, 2026-12-13
 
-These observations refer to [the stacked changes](METHOD_ROADMAP.md). No methods have been merged or independently reproduced from the papers. Each trial ran in a fresh process on Linux x86-64, Xeon Platinum 8573C. Wall times include input handling, child startup and drain. Some runs shared host resources. No speed ranking follows from them. The Python model runs used Python 3.12.16, NumPy 1.26.4, torch 2.14.0 CPU, torchvision 0.29.0, GTSAM 4.3a2 and Open3D CPU 0.20.0 in an externally provisioned environment. C++ bridges were compiled with g++ C++17 and explicit local include and library paths, Eigen and Ceres 2.2. OpenVINS also used OpenCV 4.10. The portable build scripts require development packages discoverable via pkg-config.
+These observations refer to [the stacked changes](METHOD_ROADMAP.md). None of these trials establishes independent reproduction of a paper. Each trial ran in a fresh process on Linux x86-64, Xeon Platinum 8573C. Wall times include input handling, child startup and drain. Some runs shared host resources. No speed ranking follows from them. The Python model runs used Python 3.12.16, NumPy 1.26.4, torch 2.14.0 CPU, torchvision 0.29.0, GTSAM 4.3a2 and Open3D CPU 0.20.0 in an externally provisioned environment. C++ bridges were compiled with g++ C++17 and explicit local include and library paths, Eigen and Ceres 2.2. OpenVINS also used OpenCV 4.10. The portable build scripts require development packages discoverable via pkg-config.
 
 | Trial | Alignment | Input → estimates → matches | ATE RMSE (m) | Replay seconds |
 |---|---|---|---|---|
