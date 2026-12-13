@@ -79,3 +79,21 @@ those fields when unavailable. Run from a terminal with process inspection acces
 for USS and thread sampling. Treat Linux and Mac trials as separate environments.
 If macOS denies child USS, the tree sample retains accessible RSS, CPU and thread
 counts. USS is blank for that sample and its run peak is omitted.
+
+## CUDA replay (experimental)
+
+Install the da3, benchmark and gpu extras with uv sync --locked. Use
+`python scripts/benchmark_tum.py --device cuda --warmup --download --sequences freiburg1_xyz --max-frames 8 --revision e08cab65ca0ec38e7826075418411ab90cab4da3 --output reports/smoke`.
+CPU remains the default. This uses the reduced 168-pixel Small/Small baseline.
+The cap counts sampled frames. Omit it for the full sampled route. Each process
+loads two models, then optionally reconstructs a synthetic shifted image pair
+with each. Timings are in environment.json. Inference spans time the adapter
+including preprocessing and CPU output conversion. They overlap other stages.
+
+NVML records utilization, used MiB and supported board power on the CUDA device
+by UUID. Energy integrates samples using elapsed times between the first and
+last process samples, which bracket the replay. It includes idle and unrelated
+device work. Avoid shared GPUs. Unsupported power yields no energy estimate.
+W&B and Plotly use recorded samples. Sim(3) stays primary. Additional SE(3)
+scores expose scale error without fitting it away. Do not pool device types,
+warm-up policies, checkpoints or sampling configurations.

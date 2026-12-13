@@ -44,6 +44,8 @@ def report(root: Path, output: Path) -> None:
         return local if local.is_file() else p.parent.parent / "environment.json"
 
     environments = [json.loads(environment(p).read_text()) for p in paths]
+    if len({"warmup_s" in e for e in environments}) != 1:
+        raise ValueError("Comparison requires matching warm-up policy")
     first = results[0]
     label_key = "final" if "final" in first["metrics"] else "corrected"
     alignment = first["metrics"][label_key]["alignment"]
@@ -59,7 +61,16 @@ def report(root: Path, output: Path) -> None:
         for e in environments
     ):
         raise ValueError("Comparison requires matching hardware")
-    for key in ("checkpoint_hashes", "resolution", "torch_threads", "sources"):
+    for key in (
+        "checkpoint_hashes",
+        "resolution",
+        "torch_threads",
+        "sources",
+        "gpu",
+        "device",
+        "seed",
+        "packages",
+    ):
         if any(e.get(key) != environments[0].get(key) for e in environments):
             raise ValueError(f"Comparison requires matching {key}")
     trajectory = go.Figure()
@@ -69,6 +80,12 @@ def report(root: Path, output: Path) -> None:
         cols=1,
         shared_xaxes=True,
         subplot_titles=("CPU utilization (100% = one core)", "Resident memory"),
+    )
+    device = make_subplots(
+        rows=3,
+        cols=1,
+        shared_xaxes=True,
+        subplot_titles=("Utilization (%)", "Used VRAM (MiB)", "Power (W)"),
     )
     latency = go.Figure()
     comparison = make_subplots(
@@ -161,6 +178,22 @@ def report(root: Path, output: Path) -> None:
                 row=row,
                 col=1,
             )
+        for row, key in enumerate(
+            ("resources/gpu_utilization_pct", "resources/gpu_used_mib", "resources/gpu_power_w"), 1
+        ):
+            if any(key in r for r in history):
+                device.add_trace(
+                    go.Scatter(
+                        x=[r["replay/seconds"] for r in history],
+                        y=[r.get(key) for r in history],
+                        name=name,
+                        legendgroup=name,
+                        showlegend=row == 1,
+                        line={"color": color},
+                    ),
+                    row=row,
+                    col=1,
+                )
         with (directory / "latency.csv").open() as stream:
             samples = list(csv.DictReader(stream))
         latency.add_trace(
@@ -213,6 +246,9 @@ def report(root: Path, output: Path) -> None:
         ("CPU and memory", resources),
         (f"{kind.capitalize()} latency", latency),
     ]
+    if device.data:
+        device.update_xaxes(title_text="Replay elapsed seconds", row=3, col=1)
+        figures.append(("Whole GPU during replay", device))
     sections = []
     for i, (title, figure) in enumerate(figures):
         figure.update_layout(

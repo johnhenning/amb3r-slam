@@ -102,6 +102,8 @@ class RunStatistics(TypedDict):
     backpressure_ms: NotRequired[float]
     tracking_scale_retries: NotRequired[int]
     push_latency_ms_p50: NotRequired[float]
+    push_latency_ms_p99: NotRequired[float]
+    device_energy_j_per_frame: NotRequired[float]
     push_latency_ms_p95: NotRequired[float]
     push_throughput_fps: NotRequired[float]
     submaps: NotRequired[int]
@@ -148,6 +150,11 @@ class BenchmarkResult(TypedDict):
 
 
 class BenchmarkEnvironment(TypedDict):
+    device: NotRequired[str]
+    gpu: NotRequired[JsonObject]
+    model_load_s: NotRequired[float]
+    warmup_s: NotRequired[float]
+    seed: NotRequired[int]
     python: str
     platform: str
     processor: str

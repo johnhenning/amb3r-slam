@@ -1,4 +1,4 @@
-"""Run the documented CPU baseline; downloads require an explicit --download."""
+"""Run the TUM baseline on CPU or CUDA; downloads require an explicit --download."""
 
 from __future__ import annotations
 
@@ -7,8 +7,12 @@ import json
 import shutil
 import sys
 import tarfile
+import time
 import urllib.request
+from contextlib import ExitStack
 from pathlib import Path
+
+import numpy as np
 
 from slam_lab.benchmark import (
     TUM_SEQUENCES,
@@ -17,10 +21,22 @@ from slam_lab.benchmark import (
     sha256_file,
     write_report,
 )
+from slam_lab.gpu import cuda_monitor
+from slam_lab.types import Frame
 
 
 def main() -> None:
+    with ExitStack() as stack:
+        run(stack)
+
+
+def run(stack: ExitStack) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--device", choices=["cpu", "cuda"], default="cpu")
+    parser.add_argument("--max-frames", type=int)
+    parser.add_argument(
+        "--warmup", action="store_true", help="Synthetic two-view reconstruction per model"
+    )
     parser.add_argument("--data", type=Path, default=Path("data/tum"))
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--download", action="store_true")
@@ -42,6 +58,9 @@ def main() -> None:
         parser.error("Choose a new output directory; benchmark results are never overwritten")
     if args.threads < 1 or args.resolution < 56:
         parser.error("threads must be positive and resolution >=56")
+    if args.max_frames is not None and args.max_frames < 3:
+        parser.error("Need at least three sampled frames")
+    gpu, sampler = stack.enter_context(cuda_monitor()) if args.device == "cuda" else (None, None)
     args.data.mkdir(parents=True, exist_ok=True)
     for name in args.sequences:
         directory = args.data / f"rgbd_dataset_{name}"
@@ -59,7 +78,11 @@ def main() -> None:
         if sha256_file(archive) != TUM_SEQUENCES[name]["sha256"]:
             raise ValueError(f"Dataset archive checksum mismatch: {archive}")
         with tarfile.open(archive) as source:
-            source.extractall(args.data, filter="data")
+            from tempfile import TemporaryDirectory
+
+            with TemporaryDirectory(dir=args.data) as staging:
+                source.extractall(staging, filter="data")
+                (Path(staging) / directory.name).rename(directory)
     import torch
     from huggingface_hub import snapshot_download
     from threadpoolctl import threadpool_limits
@@ -80,6 +103,8 @@ def main() -> None:
         )
     metadata = environment_metadata()
     metadata.update(
+        device=args.device,
+        seed=0,
         checkpoint=args.checkpoint,
         checkpoint_revision=args.revision or checkpoint.name,
         checkpoint_hashes={
@@ -91,8 +116,29 @@ def main() -> None:
             str(path): sha256_file(path) for path in sorted(Path("src/slam_lab").glob("*.py"))
         },
     )
-    frontend = DA3Model(str(checkpoint), "cpu", args.resolution)
-    backend = DA3Model(str(checkpoint), "cpu", args.resolution)
+    if gpu is not None:
+        metadata["gpu"] = gpu
+    if (
+        args.revision == "e08cab65ca0ec38e7826075418411ab90cab4da3"
+        and metadata["checkpoint_hashes"]["model.safetensors"]
+        != "364492e38a3a06d221ac75da7f6621ada3f2361cd24fde11ba79091e9f40efcf"
+    ):
+        raise ValueError("DA3-Small checkpoint digest mismatch")
+    started = time.perf_counter()
+    frontend = DA3Model(str(checkpoint), args.device, args.resolution)
+    backend = DA3Model(str(checkpoint), args.device, args.resolution)
+    if gpu is not None:
+        torch.cuda.synchronize()
+    metadata["model_load_s"] = time.perf_counter() - started
+    if args.warmup:
+        image = np.random.default_rng(0).integers(0, 256, (240, 320, 3), dtype=np.uint8)
+        frames = [Frame(i, i / 30, np.roll(image, i * 4, axis=1)) for i in range(2)]
+        started = time.perf_counter()
+        for model in (frontend, backend):
+            model.reconstruct(frames)
+        if gpu is not None:
+            torch.cuda.synchronize()
+        metadata["warmup_s"] = time.perf_counter() - started
     config = SlamConfig(window=12, stride=3)
     args.output.mkdir(parents=True)
     (args.output / "environment.json").write_text(json.dumps(metadata, indent=2))
@@ -107,6 +153,8 @@ def main() -> None:
                     frontend,
                     backend,
                     config,
+                    max_frames=args.max_frames,
+                    gpu=sampler,
                     asynchronous=args.async_backend,
                     max_pending_windows=args.max_pending_windows,
                 )
