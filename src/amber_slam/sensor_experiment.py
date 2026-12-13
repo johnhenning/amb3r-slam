@@ -73,7 +73,10 @@ def run_sensors(
                 counts[packet.sensor] += 1
                 manifest.update(json.dumps([packet.sensor, packet.stamp_ns]).encode())
                 for field in fields(packet.value):
-                    a = np.ascontiguousarray(getattr(packet.value, field.name))
+                    value = getattr(packet.value, field.name)
+                    if value is None:
+                        continue
+                    a = np.ascontiguousarray(value)
                     manifest.update(str((field.name, a.shape, a.dtype.str)).encode())
                     manifest.update(a.data)
                 tick = time.perf_counter()
