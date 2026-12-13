@@ -26,9 +26,10 @@ static int support(const std::vector<cv::Point3f>& xyz,
 }
 
 // Return inlier count, 0 for lost tracking, -1 for a native failure.
-extern "C" int track_rgb(const unsigned char* key, const unsigned char* image,
+static int track_impl(const unsigned char* key, const unsigned char* image,
                          int h, int w, const float* depth, int rows, int cols,
-                         const double* intrinsics, double* pose) noexcept {
+                         const double* intrinsics, double* pose,
+                         float* tracks, int* count) noexcept {
     try {
         cv::Mat a, b;
         cv::cvtColor(cv::Mat(h, w, CV_8UC3, const_cast<unsigned char*>(key)), a,
@@ -44,7 +45,15 @@ extern "C" int track_rgb(const unsigned char* key, const unsigned char* image,
             tolerance = 1.75;
         }
         std::vector<cv::Point2f> p, q, back, pixels;
-        cv::goodFeaturesToTrack(a, p, 300, 0.01, 9);
+        // Each track carries its pixel in the original learned depth image
+        // and its pixel in the previous RGB. Only the LK reference advances.
+        if (count && *count) {
+            if (*count < 0 || *count > 300) return -1;
+            for (int i=0; i<*count; ++i)
+                p.emplace_back(tracks[4*i+2], tracks[4*i+3]);
+        } else {
+            cv::goodFeaturesToTrack(a, p, 300, 0.01, 9);
+        }
         if (p.size() < 15) return 0;
         std::vector<unsigned char> ok, reverse;
         cv::calcOpticalFlowPyrLK(a, b, p, q, ok, cv::noArray());
@@ -54,14 +63,18 @@ extern "C" int track_rgb(const unsigned char* key, const unsigned char* image,
         const double cx = (intrinsics[2]+0.5)*sx-0.5, cy = (intrinsics[5]+0.5)*sy-0.5;
         const cv::Matx33d K(fx,0,cx, 0,fy,cy, 0,0,1);
         std::vector<cv::Point3f> xyz;
+        std::vector<cv::Point2f> roots;
         for (size_t i = 0; i < p.size(); ++i) {
             if (!ok[i] || !reverse[i] || cv::norm(back[i]-p[i]) > 1.0 ||
                 !cv::Rect2f(0,0,w,h).contains(q[i])) continue;
-            int x = std::clamp(int((p[i].x+0.5)/sx), 0, cols-1);
-            int y = std::clamp(int((p[i].y+0.5)/sy), 0, rows-1);
+            const auto root = (count && *count)
+                ? cv::Point2f(tracks[4*i], tracks[4*i+1]) : p[i];
+            int x = std::clamp(int((root.x+0.5)/sx), 0, cols-1);
+            int y = std::clamp(int((root.y+0.5)/sy), 0, rows-1);
             double z = depth[y*cols+x];
             if (!(z > 0 && std::isfinite(z))) continue;
-            xyz.emplace_back((p[i].x-cx)*z/fx, (p[i].y-cy)*z/fy, z);
+            xyz.emplace_back((root.x-cx)*z/fx, (root.y-cy)*z/fy, z);
+            if (count) roots.push_back(root);
             pixels.push_back(q[i]);
         }
         if (xyz.size() < 15) return 0;
@@ -80,8 +93,34 @@ extern "C" int track_rgb(const unsigned char* key, const unsigned char* image,
             for (int j = 0; j < 3; ++j) pose[4*i+j] = R(j,i);
             pose[4*i+3] = center[i];
         }
+        if (count) {
+            // Commit state only after validating the refined transform.
+            *count = int(pixels.size());
+            for (int i=0; i<*count; ++i) {
+                tracks[4*i] = roots[i].x;
+                tracks[4*i+1] = roots[i].y;
+                tracks[4*i+2] = pixels[i].x;
+                tracks[4*i+3] = pixels[i].y;
+            }
+        }
         return valid;
     } catch (...) {
         return -1;
     }
+}
+
+// The original stateless ABI remains the baseline.
+extern "C" int track_rgb(const unsigned char* key, const unsigned char* image,
+                         int h, int w, const float* depth, int rows, int cols,
+                         const double* intrinsics, double* pose) noexcept {
+    return track_impl(key, image, h, w, depth, rows, cols, intrinsics, pose, nullptr, nullptr);
+}
+
+// tracks must hold 300 rows of four floats. Start with count=0 at each new key.
+extern "C" int track_flow(const unsigned char* previous, const unsigned char* image,
+                          int h, int w, const float* depth, int rows, int cols,
+                          const double* intrinsics, double* pose,
+                          float* tracks, int* count) noexcept {
+    if (!tracks || !count) return -1;
+    return track_impl(previous, image, h, w, depth, rows, cols, intrinsics, pose, tracks, count);
 }

@@ -91,3 +91,22 @@ def test_overlapping_failure(tmp_path: Path) -> None:
         core.push = fail
         stream.push(Frame(2, 2 / 30, np.zeros((32, 32, 3), np.uint8)))
         stream.drain()
+
+
+def test_native_flow_keeps_depth_anchor() -> None:
+    from slam_lab.hybrid import FlowChain
+
+    if not (library := os.getenv("SLAM_TRACKER")):
+        pytest.skip("Set SLAM_TRACKER to the compiled OpenCV tracker")
+    a = np.random.default_rng(23).integers(0, 256, (240, 320, 3), np.uint8)
+    k = np.array([[100.0, 0, 79.5], [0, 100.0, 59.5], [0, 0, 1]])
+    chain = FlowChain(NativeTracker(Path(library)), a, np.full((120, 160), 2.0), k)
+    for shift in (4, 8, 12):
+        p = chain(np.roll(a, shift, axis=1))
+        assert p is not None
+        np.testing.assert_allclose(p[:3, 3], [-0.01 * shift, 0, 0], atol=0.008)
+        state = chain.points.copy()
+        assert chain(a * 0) is None
+        np.testing.assert_array_equal(chain.points, state)
+    with pytest.raises(ValueError):
+        chain(a[:100])
