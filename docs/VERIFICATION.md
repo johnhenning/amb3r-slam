@@ -1,8 +1,38 @@
 # Verification report
 
+## Multi-sensor validation, 2026-12-13
+
+These observations refer to [the stacked changes](METHOD_ROADMAP.md). No methods have been merged or independently reproduced from the papers. Each trial ran in a fresh process on Linux x86-64, Xeon Platinum 8573C. Wall times include input handling, child startup and drain. Some runs shared host resources. No speed ranking follows from them. The Python model runs used Python 3.12.16, NumPy 1.26.4, torch 2.14.0 CPU, torchvision 0.29.0, GTSAM 4.3a2 and Open3D CPU 0.20.0 in an externally provisioned environment. C++ bridges were compiled with g++ C++17 and explicit local include and library paths, Eigen and Ceres 2.2. OpenVINS also used OpenCV 4.10. The portable build scripts require development packages discoverable via pkg-config.
+
+| Trial | Alignment | Input → estimates → matches | ATE RMSE (m) | Replay seconds |
+|---|---|---|---|---|
+| OpenVINS, full V1_01_easy | SE(3) | 2912 → 2800 → 2781 | 0.064248 both | 137.45, 155.29 |
+| FoundationVIO, 148-frame source prefix | SE(3) | 37 → 37 → 31 | 9.98022 | 66.85 |
+| FoundationVIO, 292-frame source prefix | SE(3) | 73 → 73 → 67 | 84.65439 both | 90.28, 100.78 |
+| Same prefix, wider bias priors | SE(3) | 73 → 73 → 67 | 0.13965 both | 95.87, 110.19 |
+| FoundationVIO, 292 frames from frame 200 | SE(3) | 73 → 73 → 73 | 57.74014 | 92.77 |
+| Same offset, wider bias priors | SE(3) | 73 → 73 → 73 | 0.16631 | 94.66 |
+| VGGT-SLAM CPU, fr1/xyz stride 10 | Sim(3) | 5 → 5 → 5 | 0.006568 both | 151.20, 143.17 |
+| 2Fast-2Lamaa scan odometry, synthetic | SE(3) | 20 → 20 → 20 | 0.026946, 0.026951 | 1.09, 1.05 |
+
+- evo 1.38.3 independently recalculated translation APE RMSE on the library's one-to-one matches (20 ms tolerance). Values agreed to 1e-10 m across all 13 runs. This checks alignment and metric computation on shared associations.
+- OpenVINS ingested 29,112 IMU records and missed the first 112 stereo timestamps. Both trajectory files had SHA-256 `520facddf2c0` (prefix). Compare coverage as well as error.
+- FoundationVIO used every fourth cam0 image and the high-rate IMU. The initial upstream dependency check failed on missing janus and yielded no trajectory. After provisioning it, the original ScaRF priors showed severe drift. The paired 0.5 m/s² and 0.1 rad/s change was chosen after inspecting this sequence. Windows overlap and both priors change, so evidence is exploratory. The defaults remain unchanged. The [commands](EUROC.md) distinguish the sensor subsets.
+- Each [VGGT replay](VGGT_REPLAY.md) built two submaps sharing one frame. The last overlap estimate was retained. Identical trajectory hashes on five images establish repeatability of this smoke test only. The [2Fast-2Lamaa runs](LIDAR.md) differed slightly even on identical synthetic inputs.
+- [DAVIS ingestion](EVENTS.md) processed all 17,962,477 events and 59,638 IMU lines across 59,877 event batches in 13.36 and 14.06 seconds. The throughput excludes hashing. No trajectory was estimated.
+- Post-replay W&B imports were offline. Plotly dashboards are separated by configuration, sensor set, source and input, with no cross-method speedup claim. Peak process-tree memory is sampled and can double-count shared pages. No GPU figures are available.
+
+### Local checks
+
+The full opt-in suite passed 90 tests with the TUM and EuRoC inputs, archived TUM report, native binaries, VGGT exporter and FoundationVIO loader configured. The two strict historical TUM equality checks initially differed at floating-point roundoff on this CPU. Replaying with OPENBLAS_CORETYPE=SKYLAKEX and single-threaded BLAS matched the archived results without changing test tolerances. Ordinary CI skips external fixtures when prerequisites are missing.
+
+The locked train, export, benchmark and tracking environment passed Ruff lint and format checks. Pyrefly reported zero errors and 33 advisory warnings. Synthetic training completed eight steps and ONNX parity had a maximum absolute difference of 1.91e-6 across the output tensors.
+
+## Archived AMB3R verification
+
 Date: 2026-09-25. CPU-only development environment; CUDA unavailable.
 
-## Current validation
+### September validation
 
 - Python remains **3.12** (tested interpreter 3.12.14); no 3.14 migration.
 - All 160 Python functions have parameter and return annotations. Ruff `ANN`
