@@ -71,3 +71,9 @@ offline is the default. Add `--mode online --entity YOUR_ENTITY` and provide
 The dashboard records approach/revision/protocol and accepts methods without
 DA3 metadata, online trajectories or diagnostic images. This API emits a final
 trajectory only; it does not mislabel final estimates as online estimates.
+
+## Calibrated packet replay
+
+The original Frame API remains available. For heterogeneous streams use `sensors.Calibration`, `Packet` and `sensor_experiment.run_sensors`. Supply one ordered iterator per calibrated sensor, an explicit anchor ID for trajectory timestamps and coordinates, and sets of required and supported kinds. Sensor-to-body transforms are rigid in meters. Clocks use integer nanoseconds with a fixed additive offset. Ties prioritize IMU then sensor name. Packet ordering uses start times, so consumers of scans or event batches must respect internal offsets. Use a fixed local ENU origin for GNSS. The runner neither resamples nor fills gaps. Treat all arrays as immutable.
+
+The factory receives only an output path and rig. The reference callback executes after close. Metric SE(3) is the default, with explicit Sim(3) for scale-ambiguous methods. RGBBridge converts a single RGB stream to the legacy interface. The new protocol hashes decoded observations and calibration, counts packets per sensor and reports gaps against anchor timestamps. A resumed estimate need not imply successful relocalization. Push latency is measured only for anchor packets. Timed work includes validation and hashing, unlike the legacy RGB route.
