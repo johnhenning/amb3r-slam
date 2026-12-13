@@ -156,6 +156,35 @@ class _TimedModel:
         return self.call(frames, reference)
 
 
+def deadline_metrics(timestamps: Array, ready: Array, output: Path) -> JsonObject:
+    """Compare online pose availability to the following sampled image's release."""
+    arrivals = timestamps - timestamps[0]
+    if (
+        len(arrivals) < 2
+        or ready.shape != arrivals.shape
+        or not np.isfinite([arrivals, ready]).all()
+        or np.any(np.diff(arrivals) <= 0)
+        or np.any(ready < arrivals)
+        or np.any(np.diff(ready) < 0)
+    ):
+        raise ValueError("Invalid paced replay timestamps")
+    lag_ms = (ready - arrivals) * 1000
+    slack_ms = (arrivals[1:] - ready[:-1]) * 1000
+    np.savetxt(
+        output,
+        np.column_stack([arrivals, ready, lag_ms, np.r_[slack_ms, np.nan]]),
+        delimiter=",",
+        header="release_s,online_ready_s,online_latency_ms,next_frame_slack_ms",
+        comments="",
+    )
+    return {
+        "deadlines": len(slack_ms),
+        "missed_deadlines": int(np.count_nonzero(slack_ms <= 0)),
+        "deadline_miss_fraction": float(np.mean(slack_ms <= 0)),
+        **{f"online_latency_ms_p{p}": float(np.percentile(lag_ms, p)) for p in (50, 95, 99)},
+    }
+
+
 def run_tum_sequence(
     directory: PathLike,
     output: PathLike,
@@ -167,6 +196,7 @@ def run_tum_sequence(
     asynchronous: bool = True,
     max_pending_windows: int = 2,
     gpu: Sampler | None = None,
+    paced: bool = False,
 ) -> BenchmarkResult:
     """Run one sequence; preserve raw trajectories, timing, and evaluation metadata.
 
@@ -218,13 +248,23 @@ def run_tum_sequence(
             system.backend.graph.optimize = profile.wrap(
                 "graph.optimize", system.backend.graph.optimize
             )
+            ready = []
+            origin = time.perf_counter()
             for index, (timestamp, path) in enumerate(samples):
+                if paced:
+                    release = timestamp - samples[0][0]
+                    while (remaining := release - (time.perf_counter() - origin)) > 0:
+                        time.sleep(remaining)
                 with Image.open(path) as image:
                     rgb = np.array(image.convert("RGB"))
                 system.push(Frame(index, timestamp, rgb))
+                if paced:
+                    ready.append(time.perf_counter() - origin)
                 if index % 10 == 0:
                     print(f"{directory.name}: {index + 1}/{len(samples)}", flush=True)
-        elapsed = time.perf_counter() - started
+            last_push = time.perf_counter()
+        ended = time.perf_counter()
+        elapsed = ended - started
     (output / "corrections.json").write_text(json.dumps(corrections, indent=2))
     write_tum(output / "trajectory.tum", system.timestamps, system.trajectory())
     write_tum(output / "trajectory_online.tum", system.timestamps, np.stack(system.online_poses))
@@ -243,6 +283,14 @@ def run_tum_sequence(
     matched = metrics["corrected"]["matched_poses"]
     statistics = system.statistics()
     statistics["push_latency_ms_p99"] = float(np.percentile(system.latencies, 99))
+    statistics["final_drain_s"] = ended - last_push
+    statistics["realtime_factor"] = (samples[-1][0] - samples[0][0]) / elapsed
+    if paced:
+        statistics.update(
+            **deadline_metrics(
+                np.array(system.timestamps), np.array(ready), output / "deadlines.csv"
+            )
+        )
     energy = profile.summary.get("gpu", {}).get("energy_j")
     if energy is not None:
         statistics["device_energy_j_per_frame"] = energy / system.count
@@ -262,6 +310,10 @@ def run_tum_sequence(
         "metrics": metrics,
         "statistics": statistics,
     }
+    if paced:
+        result["measurement_scope"] = (
+            "Timestamp-paced RGB replay including release waits, initialization and drain"
+        )
     (output / "results.json").write_text(json.dumps(result, indent=2, allow_nan=False))
     plot_sequence(output, directory.name)
     return result
@@ -300,7 +352,7 @@ def write_report(
         f"- Python {metadata['python']}; {metadata.get('device', 'cpu').upper()}; {metadata['torch_threads']} PyTorch threads.",
         f"- {metadata.get('checkpoint', 'DA3-Small')} in both frontend/backend roles; processing resolution {metadata['resolution']} (long edge before patch-size rounding).",
         "- RGB-only input: no sensor depth, calibration, or ground-truth poses are supplied to SLAM.",
-        "- Every tenth original RGB frame up to the recorded frame cap; no accuracy-based frame selection.",
+        f"- RGB stride {results[0]['sampling_stride']} up to the recorded frame cap. {results[0].get('measurement_scope', 'Unpaced replay including initialization and drain')}.",
         "- Execution mode and queue capacity are recorded per sequence below; mapping settings are in results.json.",
         "- Each online/corrected trajectory gets its own full-trajectory Sim(3) alignment to motion-capture ground truth.",
         "- One-to-one timestamp matching within 20 ms. RPE uses consecutive matched sampled frames, not a fixed one-second interval.",

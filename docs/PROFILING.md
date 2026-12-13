@@ -110,3 +110,21 @@ loss are unchanged. Roundoff and concurrent scheduling can change results.
 Measure accuracy and coverage alongside speed. Use sampled source duration
 divided by complete replay time for an offline real-time factor. A factor
 above one cannot guarantee individual pose deadlines or safe robot control.
+
+## Online pose deadlines
+
+For capacity, run benchmark_tum.py with --stride 1 on a short clip first.
+Stride one takes every source image. Default stride ten samples about 3 Hz
+on TUM. Compare sampled_duration_s / replay_elapsed_s (realtime_factor)
+only for unpaced trials with matching input. Timing includes final drain.
+
+For a separate latency trial add --paced. After constructing the system,
+release the first frame immediately and schedule the rest against that same
+monotonic origin using source timestamps. No frames are dropped on backlog.
+deadlines.csv includes time from scheduled release through decode and push,
+including any existing backlog. An online result must be ready strictly before
+the following sampled release. The last frame has no observed next release,
+so its slack is NaN and it contributes only to latency percentiles. Negative
+slack means late. Delayed graph corrections are separate. Paced replay
+includes waiting, so its real-time factor cannot establish spare capacity.
+Neither mode measures an actual camera, controller, transport or actuator.

@@ -118,3 +118,51 @@ def test_ate_agrees_with_independent_evo_evaluator(name: str) -> None:
     metric.process_data((truth, prediction))
     ours = evaluate(directory / "reference.tum", directory / "trajectory.tum")
     assert metric.get_statistic(StatisticsType.rmse) == pytest.approx(ours["ate_rmse_m"], abs=1e-8)
+
+
+def test_pose_deadline_uses_release_and_excludes_unbounded_tail(tmp_path: Path) -> None:
+    from slam_lab.benchmark import deadline_metrics
+
+    path = tmp_path / "deadlines.csv"
+    stats = deadline_metrics(
+        np.array([10.0, 10.25, 10.75, 11.0]), np.array([0.25, 0.8, 0.9, 1.2]), path
+    )
+    assert stats["deadlines"] == 3
+    assert stats["missed_deadlines"] == 2
+    trace = np.loadtxt(path, delimiter=",", skiprows=1)
+    np.testing.assert_allclose(trace[:, 2], [250, 550, 150, 200])
+    np.testing.assert_allclose(trace[:-1, 3], [0, -50, 100])
+    assert np.isnan(trace[-1, 3])
+    with pytest.raises(ValueError):
+        deadline_metrics(np.array([10.0, 11.0]), np.array([0.0, 0.5]), path)
+
+
+@pytest.mark.parametrize("concurrent", [True, False])
+def test_paced_replay(tmp_path: Path, concurrent: bool) -> None:
+    from PIL import Image
+    from test_pipeline import OracleModel
+
+    from slam_lab.backend import SlamConfig
+    from slam_lab.benchmark import run_tum_sequence
+
+    Image.new("RGB", (32, 32)).save(tmp_path / "f.png")
+    (tmp_path / "rgb.txt").write_text("".join(f"{i / 100} f.png\n" for i in range(8)))
+    (tmp_path / "groundtruth.txt").write_text(
+        "".join(f"{i / 100} {i * 0.03} {0.02 * np.sin(i * 0.4)} 0 0 0 0 1\n" for i in range(8))
+    )
+    output = tmp_path / "result"
+    result = run_tum_sequence(
+        tmp_path,
+        output,
+        OracleModel(),
+        OracleModel(),
+        SlamConfig(window=6, stride=1, batched_graph=True),
+        stride=1,
+        asynchronous=concurrent,
+        paced=True,
+    )
+    trace = np.loadtxt(output / "deadlines.csv", delimiter=",", skiprows=1)
+    assert np.all(trace[:, 1] >= trace[:, 0])
+    assert result["statistics"]["deadlines"] == 7
+    assert result["statistics"]["realtime_factor"] <= 1
+    assert result["statistics"]["missed_deadlines"] == np.count_nonzero(trace[:-1, 3] <= 0)

@@ -94,6 +94,14 @@ class GraphReport(TypedDict):
 
 
 class RunStatistics(TypedDict):
+    final_drain_s: NotRequired[float]
+    realtime_factor: NotRequired[float]
+    deadlines: NotRequired[int]
+    missed_deadlines: NotRequired[int]
+    deadline_miss_fraction: NotRequired[float]
+    online_latency_ms_p50: NotRequired[float]
+    online_latency_ms_p95: NotRequired[float]
+    online_latency_ms_p99: NotRequired[float]
     frames: int
     execution_mode: NotRequired[str]
     max_pending_windows: NotRequired[int]
@@ -134,6 +142,7 @@ class TrajectoryMetrics(TypedDict):
 
 
 class BenchmarkResult(TypedDict):
+    measurement_scope: NotRequired[str]
     sequence: str
     source_rgb_frames: int
     sampled_frames: int
