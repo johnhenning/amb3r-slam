@@ -138,7 +138,10 @@ def test_pose_deadline_uses_release_and_excludes_unbounded_tail(tmp_path: Path) 
 
 
 @pytest.mark.parametrize("concurrent", [True, False])
-def test_paced_replay(tmp_path: Path, concurrent: bool) -> None:
+@pytest.mark.parametrize("native", [False, True])
+def test_paced_replay(tmp_path: Path, concurrent: bool, native: bool) -> None:
+    if native:
+        pytest.importorskip("robotics_runtime")
     from PIL import Image
     from test_pipeline import OracleModel
 
@@ -160,8 +163,16 @@ def test_paced_replay(tmp_path: Path, concurrent: bool) -> None:
         stride=1,
         asynchronous=concurrent,
         paced=True,
+        native_schedule=native,
     )
+    if native:
+        dispatch = np.loadtxt(output / "dispatch.csv", delimiter=",", skiprows=1, usecols=(1, 2, 4))
+        np.testing.assert_array_equal(dispatch[:, 0], np.arange(8))
+        assert np.all(dispatch[:, 2] >= dispatch[:, 1])
     trace = np.loadtxt(output / "deadlines.csv", delimiter=",", skiprows=1)
+    release = np.loadtxt(output / "release.csv", delimiter=",", skiprows=1)
+    assert np.all(release[:, 0] <= release[:, 1]) and np.all(release[:, 1] <= release[:, 2])
+    np.testing.assert_array_equal(trace[:, 1], release[:, 2])
     assert np.all(trace[:, 1] >= trace[:, 0])
     assert result["statistics"]["deadlines"] == 7
     assert result["statistics"]["realtime_factor"] <= 1

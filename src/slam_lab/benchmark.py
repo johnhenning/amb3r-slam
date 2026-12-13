@@ -7,14 +7,17 @@ This avoids selecting an easier trajectory using ground-truth availability.
 
 from __future__ import annotations
 
+import csv
 import hashlib
 import json
+import math
 import platform
 import time
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from dataclasses import asdict
+from importlib import import_module
 from importlib.metadata import version
 from pathlib import Path
 
@@ -203,6 +206,7 @@ def run_tum_sequence(
     tracker: NativeTracker | None = None,
     keyframe_interval: int = 16,
     overlap_keys: bool = False,
+    native_schedule: bool = False,
 ) -> BenchmarkResult:
     """Run one sequence; preserve raw trajectories, timing, and evaluation metadata.
 
@@ -210,6 +214,9 @@ def run_tum_sequence(
     frame persistence (only keyframes for hybrid), mapping, optimization, and final backend flush are included.
     Select asynchronous=False for repeatable sequential correction scheduling.
     """
+    if native_schedule and not paced:
+        raise ValueError("Native release scheduling requires paced replay")
+    scheduler = import_module("robotics_runtime") if native_schedule else None
     directory, output = Path(directory), Path(output)
     if output.exists():
         raise FileExistsError(f"Refusing to overwrite benchmark: {output}")
@@ -267,13 +274,19 @@ def run_tum_sequence(
             system.backend.graph.optimize = profile.wrap(
                 "graph.optimize", system.backend.graph.optimize
             )
-            ready = []
+            ready: list[float] = []
+            events = []
+            dispatched: list[float] = []
             origin = time.perf_counter()
-            for index, (timestamp, path) in enumerate(samples):
-                if paced:
+
+            def process(index: int) -> None:
+                timestamp, path = samples[index]
+                if paced and scheduler is None:
                     release = timestamp - samples[0][0]
                     while (remaining := release - (time.perf_counter() - origin)) > 0:
                         time.sleep(remaining)
+                if paced:
+                    dispatched.append(time.perf_counter() - origin)
                 with Image.open(path) as image:
                     rgb = np.array(image.convert("RGB"))
                 stream.push(Frame(index, timestamp, rgb))
@@ -281,11 +294,27 @@ def run_tum_sequence(
                     ready.append(time.perf_counter() - origin)
                 if index % 10 == 0:
                     print(f"{directory.name}: {index + 1}/{len(samples)}", flush=True)
+
+            if scheduler is None:
+                for index in range(len(samples)):
+                    process(index)
+            else:
+                offsets = [math.ceil((t - samples[0][0]) * 1e9) for t, _ in samples]
+                events = scheduler.replay(offsets, process)
+                if len(ready) != len(samples) or [e.index for e in events] != list(
+                    range(len(samples))
+                ):
+                    raise RuntimeError("Incomplete or reordered scheduler trace")
             last_push = time.perf_counter()
             if isinstance(stream, Hybrid):
                 stream.drain()
         ended = time.perf_counter()
         elapsed = ended - started
+    if scheduler is not None:
+        with (output / "dispatch.csv").open("w", newline="") as f:
+            writer = csv.writer(f)
+            writer.writerow(events[0]._fields)
+            writer.writerows(events)
     if isinstance(stream, Hybrid):
         (output / "keyframes.json").write_text(json.dumps(stream.keys))
     (output / "corrections.json").write_text(json.dumps(corrections, indent=2))
@@ -309,6 +338,15 @@ def run_tum_sequence(
     statistics["final_drain_s"] = ended - last_push
     statistics["realtime_factor"] = (samples[-1][0] - samples[0][0]) / elapsed
     if paced:
+        release = np.array([t - samples[0][0] for t, _ in samples])
+        np.savetxt(
+            output / "release.csv",
+            np.column_stack([release, dispatched, ready]),
+            delimiter=",",
+            header="release_s,callback_start_s,online_ready_s",
+            comments="",
+        )
+        statistics["release_scheduler"] = "native" if native_schedule else "python"
         statistics.update(
             **deadline_metrics(
                 np.array(stream.timestamps), np.array(ready), output / "deadlines.csv"
