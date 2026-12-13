@@ -78,3 +78,19 @@ and GIL reacquisition. deadlines.csv remains the scoring source. Native
 dispatch.csv uses a separate steady clock epoch after schedule preparation.
 It includes callback bookkeeping and an unbounded last deadline sentinel.
 Do not compare raw epochs or count the last frame in deadline scores.
+
+### Asynchronous flow experiment
+
+Add `--async-flow` to a native tracker run with `--overlap-keys` and rebuild
+the tracker library. One serial worker owns learned tracking and correction
+application. The caller propagates optical flow from the last successful image,
+using the original key pixels for depth and PnP. It verifies any new anchor
+against the current image before switching. Only one key may be outstanding.
+A due refresh can be deferred while tracking still works. A key already sent
+to the backend retains its own corrected pose even if its flow is rejected.
+
+Initialization, genuine loss of geometric support and final drain can block.
+Inspect `learned_waits.csv`, `keyframes.json`, the fallback count, rejected
+anchors and deferred refresh frames alongside both trajectories. Key selection
+and correction timing depend on scheduling. This changes the estimator.
+Use paced trials for deadlines and score every input, including recovery.

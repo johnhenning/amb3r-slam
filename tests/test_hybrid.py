@@ -110,3 +110,80 @@ def test_native_flow_keeps_depth_anchor() -> None:
         np.testing.assert_array_equal(chain.points, state)
     with pytest.raises(ValueError):
         chain(a[:100])
+
+
+def _frame(i: int) -> Frame:
+    return Frame(i, i / 30, np.full((32, 32, 3), i, np.uint8))
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+def test_async_no_routine_wait(tmp_path: Path, asynchronous: bool) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    from slam_lab.hybrid import AsyncHybrid
+
+    gate = Event()
+    with (
+        SlamSystem(
+            OracleModel(), OracleModel(), tmp_path, SlamConfig(window=6, stride=1), asynchronous
+        ) as core,
+        ThreadPoolExecutor(1) as pool,
+    ):
+        stream = AsyncHybrid(core, 2, lambda *_: None, pool, lambda *_: lambda rgb: np.eye(4))
+        stream.push(_frame(0))
+        pool.submit(gate.wait, 5)
+        try:
+            for i in range(1, 6):
+                stream.push(_frame(i))
+            assert stream.keys == [0, 2]
+            assert stream.deferred == 2
+            assert [i for i, _ in stream.offsets] == [0, 0, 1, 0, 0, 0]
+            assert stream.pending is not None and not stream.pending.done()
+        finally:
+            gate.set()
+        stream.pending.result(5)
+        stream.push(_frame(6))
+        assert stream.owner == 1
+        stream.drain()
+        stream.drain()
+        assert core.count == 3
+        assert [r for _, r, _ in stream.waits] == ["init", "drain"]
+        with pytest.raises(ValueError):
+            stream.push(_frame(6))
+    np.testing.assert_allclose(stream.trajectory()[stream.keys], core.trajectory())
+
+
+def test_reject_and_recover(tmp_path: Path) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
+    from slam_lab.hybrid import AsyncHybrid
+
+    with SlamSystem(OracleModel(), OracleModel(), tmp_path) as core, ThreadPoolExecutor(1) as pool:
+        stream = AsyncHybrid(
+            core,
+            2,
+            lambda *_: None,
+            pool,
+            lambda key, *_: (
+                lambda rgb: None if key[0, 0, 0] == 2 or rgb[0, 0, 0] == 4 else np.eye(4)
+            ),
+        )
+        for i in range(3):
+            stream.push(_frame(i))
+        assert stream.pending is not None
+        stream.pending.result(5)
+        stream.push(_frame(3))
+        assert stream.rejected == 1 and stream.owner == 0
+        stream.push(_frame(4))
+        assert stream.fallbacks == 1 and stream.owner == 2
+        assert stream.waits[-1][:2] == (4, "recovery")
+
+        def fail(frame: Frame) -> TrackingResult:
+            raise RuntimeError("recovery worker failed")
+
+        core.push = fail
+        stream.push(_frame(5))
+        stream.push(_frame(6))
+        with pytest.raises(RuntimeError, match="recovery worker failed"):
+            stream.drain()

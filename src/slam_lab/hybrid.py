@@ -216,3 +216,115 @@ class Hybrid:
             push_throughput_fps=1000 / float(np.mean(self.latencies)),
         )
         return stats
+
+
+class AsyncHybrid(Hybrid):
+    """Sparse front end and one serial owner of the learned SLAM core.
+
+    The caller alone owns the flow chain, anchor index and pose history.
+    Never block for a routine key. On actual tracking loss, wait for a
+    pending measurement before resorting to learned recovery.
+    """
+
+    def __init__(
+        self,
+        core: SlamSystem,
+        interval: int,
+        track: Callable[[Array, Array, Array, Array], Array | None],
+        worker: ThreadPoolExecutor,
+        make_flow: Callable[[Array, Array, Array], Callable[[Array], Array | None]],
+    ) -> None:
+        super().__init__(core, interval, track, worker)
+        self.make_flow = make_flow
+        self.flow: Callable[[Array], Array | None] | None = None
+        self.owner = -1
+        self.deferred = 0
+        self.rejected = 0
+        self.waits: list[tuple[int, str, float]] = []
+
+    def _submit(self, frame: Frame) -> None:
+        assert self.pending is None and self.worker is not None
+        self.pending = self.worker.submit(self._learn, len(self.keys), frame)
+        self.keys.append(frame.index)
+
+    def _take(self, index: int, reason: str) -> tuple[Frame, Array, Array, Array]:
+        assert self.pending is not None
+        start = time.perf_counter()
+        result = self.pending.result()
+        self.pending = None
+        if reason:
+            self.waits.append((index, reason, (time.perf_counter() - start) * 1000))
+        return result
+
+    def _try_candidate(self, frame: Frame, reason: str = "") -> Array | None:
+        candidate = self._take(frame.index, reason)
+        key, _, depth, k = candidate
+        flow = self.make_flow(key.rgb, depth, k)
+        relative = flow(frame.rgb)
+        if relative is None:
+            # The learned key still belongs to the backend. Its new feature
+            # matches cannot displace working tracks without geometric support.
+            self.rejected += 1
+        else:
+            self.flow = flow
+            self.active = candidate
+            self.owner = len(self.keys) - 1
+        return relative
+
+    def drain(self) -> None:
+        if self.pending is not None:
+            self._take(self.count, "drain")
+
+    def push(self, frame: Frame) -> Array:
+        start = time.perf_counter()
+        if (
+            self.core.closed
+            or frame.index != self.count
+            or not np.isfinite(frame.timestamp)
+            or self.timestamps
+            and frame.timestamp <= self.timestamps[-1]
+        ):
+            raise ValueError("Invalid hybrid stream")
+        relative = None
+        if self.pending is not None and self.pending.done():
+            relative = self._try_candidate(frame)
+        if relative is None and self.flow is not None:
+            relative = self.flow(frame.rgb)
+            if relative is None:
+                # Re-detect on the active key if the chain has exhausted its points.
+                relative = self._project(frame)
+            if relative is None and self.pending is not None:
+                relative = self._try_candidate(frame, "lost_wait")
+        if relative is None:
+            self.fallbacks += int(bool(self.keys))
+            self._submit(frame)
+            self.active = self._take(frame.index, "recovery" if self.count else "init")
+            self.owner = len(self.keys) - 1
+            _, pose, depth, k = self.active
+            self.flow = self.make_flow(frame.rgb, depth, k)
+            offset = (self.owner, np.eye(4))
+        else:
+            assert self.active is not None
+            pose = self.active[1] @ relative
+            offset = (self.owner, relative)
+            if frame.index - self.keys[-1] >= self.interval:
+                if self.pending is None:
+                    self._submit(frame)
+                    offset = (len(self.keys) - 1, np.eye(4))
+                else:
+                    self.deferred += 1
+        self.offsets.append(offset)
+        self.timestamps.append(frame.timestamp)
+        self.online_poses.append(pose.copy())
+        self.latencies.append((time.perf_counter() - start) * 1000)
+        return pose
+
+    def statistics(self) -> RunStatistics:
+        stats = super().statistics()
+        stats.update(
+            async_flow=True,
+            deferred_key_frames=self.deferred,
+            rejected_flow_anchors=self.rejected,
+            recovery_wait_ms=sum(t for _, r, t in self.waits if r in ("lost_wait", "recovery")),
+        )
+        return stats

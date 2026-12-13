@@ -48,6 +48,11 @@ def run(stack: ExitStack) -> None:
         action="store_true",
         help="Execute DA3-Small DINO feed-forward layers with TensorRT",
     )
+    parser.add_argument(
+        "--async-flow",
+        action="store_true",
+        help="Keep tracking through pending key updates using chained flow",
+    )
     parser.add_argument("--overlap-keys", action="store_true")
     parser.add_argument("--native-tracker", type=Path)
     parser.add_argument("--keyframe-interval", type=int, default=16)
@@ -75,6 +80,8 @@ def run(stack: ExitStack) -> None:
     args = parser.parse_args()
     if args.native_schedule and not args.paced:
         parser.error("--native-schedule needs --paced")
+    if args.async_flow and not args.overlap_keys:
+        parser.error("--async-flow needs --overlap-keys")
     if args.overlap_keys and not args.native_tracker:
         parser.error("--overlap-keys needs --native-tracker")
     if args.trt_mlp and args.device != "cuda":
@@ -197,6 +204,7 @@ def run(stack: ExitStack) -> None:
                     gpu=sampler,
                     paced=args.paced,
                     native_schedule=args.native_schedule,
+                    async_flow=args.async_flow,
                     tracker=tracker,
                     overlap_keys=args.overlap_keys,
                     keyframe_interval=args.keyframe_interval,

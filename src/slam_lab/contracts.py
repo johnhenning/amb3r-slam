@@ -94,6 +94,10 @@ class GraphReport(TypedDict):
 
 
 class RunStatistics(TypedDict):
+    async_flow: NotRequired[bool]
+    deferred_key_frames: NotRequired[int]
+    rejected_flow_anchors: NotRequired[int]
+    recovery_wait_ms: NotRequired[float]
     release_scheduler: NotRequired[str]
     keyframes: NotRequired[int]
     sparse_failures: NotRequired[int]
