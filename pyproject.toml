@@ -45,10 +45,10 @@ depth-anything-3 = { git = "https://github.com/ByteDance-Seed/Depth-Anything-3",
 
 [project.scripts]
 slam-lab = "slam_lab.cli:main"
-amber = "slam_lab.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+include = ["slam_lab", "slam_lab.*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

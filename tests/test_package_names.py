@@ -1,26 +1,25 @@
-"""Exercise installed command names and aliases used by existing callers."""
+"""Exercise the installed SLAM Lab distribution and both CLI entry paths."""
 
 import subprocess
 import sys
-from importlib.metadata import version
+from importlib.metadata import distribution
 from pathlib import Path
 
 import pytest
 
 
 def test_package_names() -> None:
-    import amber_slam
-    import amber_slam.runtime
-    import amber_slam.sensors
-    import slam_lab.runtime
-    import slam_lab.sensors
+    import slam_lab
 
-    assert version("slam-lab") == slam_lab.__version__ == amber_slam.__version__
-    assert amber_slam.runtime is slam_lab.runtime
-    assert amber_slam.sensors.Packet is slam_lab.sensors.Packet
+    package = distribution("slam-lab")
+    assert package.version == slam_lab.__version__
+    assert {e.name: e.value for e in package.entry_points if e.group == "console_scripts"} == {
+        "slam-lab": "slam_lab.cli:main"
+    }
+    assert not (Path(slam_lab.__file__).parent.parent / "amber_slam" / "__init__.py").exists()
 
 
-@pytest.mark.parametrize("name", ["slam-lab", "amber", "slam_lab", "amber_slam"])
+@pytest.mark.parametrize("name", ["slam-lab", "slam_lab"])
 def test_help(name: str) -> None:
     command = (
         [sys.executable, "-m", name] if "_" in name else [str(Path(sys.executable).with_name(name))]
@@ -40,8 +39,7 @@ import sys
 sys.modules["psutil"] = sys.modules["resource"] = None
 from slam_lab.sensors import Packet
 from slam_lab.gnss import GnssIns
-from amber_slam.sensors import Packet as OldPacket
-assert Packet is OldPacket
+assert Packet.__module__ == "slam_lab.sensors"
 """,
         ],
         check=True,
