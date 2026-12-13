@@ -44,3 +44,17 @@ def test_robotics_export_validates_slack(tmp_path: Path) -> None:
     stats["missed_deadlines"] = 0
     with pytest.raises(ValueError, match="deadlines"):
         trace(path, stats)
+
+
+def test_hybrid_export_requires_matching_dense_control() -> None:
+    import runpy
+
+    import pytest
+
+    validate = runpy.run_path("scripts/export_robotics.py")["validate_groups"]
+    trial = dict(frames=798, native=True, inputs="a")
+    control = dict(trial, native=False)
+    validate([trial, control])
+    for invalid in [[trial], [trial, dict(control, inputs="b")], [trial, dict(control, delay=[1])]]:
+        with pytest.raises(ValueError, match="dense control"):
+            validate(invalid)
