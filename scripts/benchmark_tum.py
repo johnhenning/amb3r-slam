@@ -32,6 +32,12 @@ def main() -> None:
 
 def run(stack: ExitStack) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--paced",
+        action="store_true",
+        help="Release frames at source timestamps and record pose deadlines",
+    )
+    parser.add_argument("--stride", type=int, default=10, help="Sample every Nth RGB frame")
     parser.add_argument("--batched-graph", action="store_true")
     parser.add_argument("--device", choices=["cpu", "cuda"], default="cpu")
     parser.add_argument("--max-frames", type=int)
@@ -53,6 +59,8 @@ def run(stack: ExitStack) -> None:
     parser.add_argument("--async-backend", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument("--max-pending-windows", type=int, default=2)
     args = parser.parse_args()
+    if args.stride < 1:
+        parser.error("stride must be positive")
     if args.max_pending_windows < 1:
         parser.error("max-pending-windows must be positive")
     if args.output.exists():
@@ -156,6 +164,8 @@ def run(stack: ExitStack) -> None:
                     config,
                     max_frames=args.max_frames,
                     gpu=sampler,
+                    paced=args.paced,
+                    stride=args.stride,
                     asynchronous=args.async_backend,
                     max_pending_windows=args.max_pending_windows,
                 )
