@@ -114,3 +114,29 @@ def test_pinned_projective_export(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     graph_map.write_poses_to_file(str(path), graph)
     actual = parse_poses(path, [0.0, 1.0, 2.0, 3.0])
     np.testing.assert_allclose(actual.poses, motion[[0, 2, 3]], atol=1e-7)
+
+
+def test_vggt_cpu_guards(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import sys
+
+    from amber_slam._vggt_cpu import solver_namespace
+    from amber_slam.vggt_approach import create
+
+    monkeypatch.setattr("amber_slam.vggt_approach.verify_checkout", lambda *_: None)
+    model = tmp_path / "model"
+    model.write_bytes(b"wrong model")
+    config = dict(
+        checkout=str(tmp_path),
+        python=sys.executable,
+        cpu_checkpoint=str(model),
+        spark_checkout=str(tmp_path),
+    )
+    with pytest.raises(ValueError, match="max_loops"):
+        create(tmp_path / "trial", dict(config))
+    with pytest.raises(ValueError, match="checkpoint"):
+        create(tmp_path / "trial", {**config, "max_loops": 0})
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "vggt_slam").mkdir()
+    (tmp_path / "vggt_slam/solver.py").write_text("raise RuntimeError()")
+    with pytest.raises(ValueError, match="solver source"):
+        solver_namespace()

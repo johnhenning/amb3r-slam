@@ -7,11 +7,14 @@ import numpy as np
 from PIL import Image
 from scipy.spatial.transform import Rotation
 
+from .benchmark import sha256_file
 from .contracts import JsonObject
 from .experiments import Trajectory
 from .external import run_child, verify_checkout
 from .types import Frame
 
+SPARK_REVISION = "13b2c09d36e2d47b7d61f37dd0d61252e6b80aae"
+CPU_SHA256 = "f164acf60724910d8fe1578bb499d800850c7bb0948db7555c413f9fbe60467e"
 UPSTREAM_REVISION = "35327ac28b7d193df9ccc39ba6346052bb6f1207"
 
 
@@ -54,6 +57,8 @@ class VggtReplayApproach:
         checkout: Path,
         python: Path,
         *,
+        cpu_checkpoint: Path | None = None,
+        spark_checkout: Path | None = None,
         timeout: float = 3600,
         submap_size: int = 16,
         max_loops: int = 1,
@@ -76,6 +81,28 @@ class VggtReplayApproach:
         ):
             raise ValueError("Invalid VGGT replay configuration")
         verify_checkout(self.checkout, self.revision)
+        self.launcher = "_vggt_headless.py"
+        self.extra: list[str] = []
+        if cpu_checkpoint is not None or spark_checkout is not None:
+            if cpu_checkpoint is None or spark_checkout is None or max_loops != 0:
+                raise ValueError("CPU replay requires both paths and max_loops=0")
+            verify_checkout(spark_checkout, SPARK_REVISION)
+            if sha256_file(cpu_checkpoint) != CPU_SHA256:
+                raise ValueError("Unexpected VGGT-1B checkpoint")
+            self.launcher = "_vggt_cpu.py"
+            self.extra = [
+                "--checkpoint",
+                str(cpu_checkpoint.resolve()),
+                "--spark",
+                str(spark_checkout.resolve()),
+            ]
+            self.diagnostics.update(
+                {
+                    "spark_revision": SPARK_REVISION,
+                    "checkpoint_sha256": CPU_SHA256,
+                    "device": "cpu-bf16",
+                }
+            )
         self.images = self.output / "rgb"
         self.images.mkdir(parents=True, exist_ok=False)
         self.timestamps: list[float] = []
@@ -118,7 +145,7 @@ class VggtReplayApproach:
             [
                 str(self.python),
                 "-P",
-                str(Path(__file__).with_name("_vggt_headless.py").absolute()),
+                str(Path(__file__).with_name(self.launcher).absolute()),
                 "--image_folder",
                 str(self.images),
                 "--log_results",
@@ -126,6 +153,7 @@ class VggtReplayApproach:
                 "--log_path",
                 str(poses),
                 *self.options,
+                *self.extra,
             ],
             self.checkout,
             log,
@@ -149,6 +177,8 @@ def create(output: Path, config: JsonObject) -> VggtReplayApproach:
         output,
         Path(str(config["checkout"])),
         Path(str(config["python"])),
+        cpu_checkpoint=Path(str(config["cpu_checkpoint"])) if "cpu_checkpoint" in config else None,
+        spark_checkout=Path(str(config["spark_checkout"])) if "spark_checkout" in config else None,
         timeout=float(str(config.get("timeout", 3600))),
         submap_size=int(str(config.get("submap_size", 16))),
         max_loops=int(str(config.get("max_loops", 1))),
