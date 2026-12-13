@@ -52,3 +52,23 @@ with ReplayProfiler(Path(sys.argv[1]), interval_s=.01, tree=True):
     assert summary["descendants_peak_sampled"] >= 1
     assert summary["rss_peak_bytes_sampled"] > int(samples[0]["rss_bytes"])
     assert int(samples[-1]["descendants"]) == 0
+
+
+def test_unavailable_process_counters_are_omitted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import psutil
+
+    for method in ("io_counters", "cpu_affinity"):
+        monkeypatch.delattr(psutil.Process, method, raising=False)
+    with ReplayProfiler(tmp_path) as profile:
+        pass
+    assert profile.summary["rss_peak_bytes_sampled"] > 0
+    for key in (
+        "storage_read_bytes",
+        "storage_write_bytes",
+        "read_syscalls",
+        "write_syscalls",
+        "cpu_affinity_count",
+    ):
+        assert key not in profile.summary
