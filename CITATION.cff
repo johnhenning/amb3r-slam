@@ -1,14 +1,14 @@
 cff-version: 1.2.0
 message: >-
-  Please credit the original AMB3R-SLAM paper when using this independent
-  implementation, and cite Depth Anything 3 when using its models.
+  Credit the original AMB3R-SLAM paper when using its implementation in SLAM Lab.
+  Cite Depth Anything 3 when using its models and credit other methods as applicable.
   Cite the repository URL and commit separately to identify this implementation.
-title: 'Amber SLAM: Independent AMB3R-SLAM Implementation'
+title: 'SLAM Lab: SLAM and State Estimation Research Library'
 type: software
 authors:
   - family-names: Henning
     given-names: John
-repository-code: 'https://github.com/johnhenning/amb3r-slam'
+repository-code: 'https://github.com/johnhenning/slam-lab'
 license: MIT
 preferred-citation:
   type: article
