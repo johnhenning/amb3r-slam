@@ -35,6 +35,9 @@ def resource_history(path: Path) -> Iterator[dict[str, float]]:
                 "resources/rss_mib": float(row["rss_bytes"]) / 2**20,
                 "resources/threads": float(row["threads"]),
             }
+            for key in ("gpu_utilization_pct", "gpu_used_mib", "gpu_power_w"):
+                if row.get(key):
+                    values[f"resources/{key}"] = float(row[key])
             if row.get("uss_bytes"):
                 values["resources/uss_mib"] = float(row["uss_bytes"]) / 2**20
             if row.get("descendants"):

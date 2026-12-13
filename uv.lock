@@ -1197,6 +1197,15 @@ wheels = [
 ]
 
 [[package]]
+name = "nvidia-ml-py"
+version = "13.620.70"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/de/cc/d447db1c75fef213d800a872b82249ba0e4c6b2653cc7204c283954a62ee/nvidia_ml_py-13.620.70.tar.gz", hash = "sha256:47bec673ded939be02a019da44d0fbe241af2f257679e7dbe15b569fb1547ffb", size = 57882, upload-time = "2026-12-10T15:23:08.436Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/06/2d/ed933f51fb38d0a4e72e2fa148aafcb5a0158a96f115639f1693f4af782e/nvidia_ml_py-13.620.70-py3-none-any.whl", hash = "sha256:fc0f62c93a180e6b19ab3f95942aca08d6139ed4208968c95863af499605d201", size = 58480, upload-time = "2026-12-10T15:23:07.567Z" },
+]
+
+[[package]]
 name = "nvidia-nccl-cu13"
 version = "2.30.7"
 source = { registry = "https://pypi.org/simple" }
@@ -2087,6 +2096,9 @@ export = [
     { name = "onnxruntime" },
     { name = "torch" },
 ]
+gpu = [
+    { name = "nvidia-ml-py" },
+]
 tracking = [
     { name = "wandb" },
 ]
@@ -2109,6 +2121,7 @@ requires-dist = [
     { name = "matplotlib", marker = "extra == 'benchmark'", specifier = ">=3.9" },
     { name = "numpy", specifier = ">=1.24,<3" },
     { name = "numpy", marker = "extra == 'da3'", specifier = "<2" },
+    { name = "nvidia-ml-py", marker = "extra == 'gpu'", specifier = ">=12" },
     { name = "onnx", marker = "extra == 'export'", specifier = ">=1.16" },
     { name = "onnxruntime", marker = "extra == 'export'", specifier = ">=1.18" },
     { name = "opencv-python-headless", specifier = ">=4.8" },
@@ -2123,7 +2136,7 @@ requires-dist = [
     { name = "torch", marker = "extra == 'train'", specifier = ">=2.6" },
     { name = "wandb", marker = "extra == 'tracking'", specifier = ">=0.30.0" },
 ]
-provides-extras = ["train", "export", "da3", "benchmark", "tracking"]
+provides-extras = ["gpu", "train", "export", "da3", "benchmark", "tracking"]
 
 [package.metadata.requires-dev]
 dev = [

@@ -16,6 +16,7 @@ from typing import ParamSpec, TypeVar
 import numpy as np
 
 from .contracts import JsonObject
+from .gpu import Sampler, device_summary
 
 P = ParamSpec("P")
 T = TypeVar("T")
@@ -39,7 +40,14 @@ class ReplayProfiler:
     included. The context writes artifacts only after the timed replay ends.
     """
 
-    def __init__(self, directory: Path, interval_s: float = 0.2, *, tree: bool = False) -> None:
+    def __init__(
+        self,
+        directory: Path,
+        interval_s: float = 0.2,
+        *,
+        tree: bool = False,
+        gpu: Sampler | None = None,
+    ) -> None:
         if interval_s <= 0:
             raise ValueError("Sample interval must be positive")
         self.directory = directory
@@ -56,6 +64,7 @@ class ReplayProfiler:
         self._psutil = psutil
         self.process = psutil.Process()
         self.tree = tree
+        self.gpu = gpu
         self.inaccessible = 0
         self.stop = threading.Event()
         self.thread = threading.Thread(target=self._run, name="amber-profiler", daemon=True)
@@ -120,6 +129,7 @@ class ReplayProfiler:
                 children += 1
         self.samples.append(
             {
+                **(self.gpu() if self.gpu else {}),
                 "elapsed_s": time.perf_counter() - self.started,
                 "cpu_time_s": total,
                 "rss_bytes": rss,
@@ -234,8 +244,13 @@ class ReplayProfiler:
                     "child_cpu_s": child_user + child_system,
                     "descendants_peak_sampled": max(s["descendants"] for s in self.samples),
                     "inaccessible_samples": self.inaccessible,
-                    "gpu_memory_measured": False,
+                    "gpu_memory_measured": self.gpu is not None,
                 }
+            )
+        if self.gpu:
+            self.summary["gpu"] = device_summary(self.samples)
+            self.summary["scope"] = (
+                "Replay including decode and drain, excluding model load and warm-up. Sampled process tree and whole GPU."
             )
         (self.directory / "summary.json").write_text(json.dumps(self.summary, indent=2) + "\n")
         (self.directory / "stages.json").write_text(json.dumps(self.events, indent=2) + "\n")

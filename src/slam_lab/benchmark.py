@@ -11,6 +11,7 @@ import hashlib
 import json
 import platform
 import time
+from collections.abc import Sequence
 from dataclasses import asdict
 from importlib.metadata import version
 from pathlib import Path
@@ -28,9 +29,10 @@ from .evaluation import (
     read_tum,
     write_tum,
 )
+from .gpu import Sampler
 from .profiling import ReplayProfiler
 from .runtime import SlamSystem
-from .types import Frame, GeometryModel
+from .types import Frame, GeometryModel, Reconstruction
 
 TUM_SEQUENCES = {
     "freiburg3_long_office_household": {
@@ -146,6 +148,14 @@ def plot_sequence(directory: PathLike, title: str) -> None:
     plt.close(fig)
 
 
+class _TimedModel:
+    def __init__(self, profile: ReplayProfiler, name: str, model: GeometryModel) -> None:
+        self.call = profile.wrap(name, model.reconstruct)
+
+    def reconstruct(self, frames: Sequence[Frame], reference: int = 0) -> Reconstruction:
+        return self.call(frames, reference)
+
+
 def run_tum_sequence(
     directory: PathLike,
     output: PathLike,
@@ -156,6 +166,7 @@ def run_tum_sequence(
     max_frames: int | None = None,
     asynchronous: bool = True,
     max_pending_windows: int = 2,
+    gpu: Sampler | None = None,
 ) -> BenchmarkResult:
     """Run one sequence; preserve raw trajectories, timing, and evaluation metadata.
 
@@ -174,7 +185,7 @@ def run_tum_sequence(
     selected = [(t, p.relative_to(directory).as_posix(), sha256_file(p)) for t, p in samples]
     (output / "inputs.json").write_text(json.dumps(selected, indent=2))
     corrections: list[JsonObject] = []
-    with ReplayProfiler(output / "profile") as profile:
+    with ReplayProfiler(output / "profile", tree=gpu is not None, gpu=gpu) as profile:
         started = time.perf_counter()
         with SlamSystem(
             frontend,
@@ -184,6 +195,8 @@ def run_tum_sequence(
             asynchronous=asynchronous,
             max_pending_windows=max_pending_windows,
         ) as system:
+            system.frontend.model = _TimedModel(profile, "frontend.inference", frontend)
+            system.backend.model = _TimedModel(profile, "backend.inference", backend)
             apply_update = system._apply
 
             def record_correction(update: BackendUpdate) -> None:
@@ -225,9 +238,14 @@ def run_tum_sequence(
     metrics = {}
     for label, filename in [("corrected", "trajectory.tum"), ("online", "trajectory_online.tum")]:
         metrics[label] = evaluate(output / "reference.tum", output / filename)
+        metrics[label + "_se3"] = evaluate(output / "reference.tum", output / filename, "se3")
     # Useful denominator for sampled replay, separate from dense GT coverage.
     matched = metrics["corrected"]["matched_poses"]
     statistics = system.statistics()
+    statistics["push_latency_ms_p99"] = float(np.percentile(system.latencies, 99))
+    energy = profile.summary.get("gpu", {}).get("energy_j")
+    if energy is not None:
+        statistics["device_energy_j_per_frame"] = energy / system.count
     statistics.update(replay_elapsed_s=elapsed, end_to_end_fps=system.count / elapsed)
     result: BenchmarkResult = {
         "sequence": directory.name,
@@ -279,10 +297,10 @@ def write_report(
         "",
         "## Protocol",
         "",
-        f"- Python {metadata['python']}; CPU; {metadata['torch_threads']} PyTorch threads.",
-        f"- DA3-Small in both frontend/backend roles; processing resolution {metadata['resolution']} (long edge before patch-size rounding).",
+        f"- Python {metadata['python']}; {metadata.get('device', 'cpu').upper()}; {metadata['torch_threads']} PyTorch threads.",
+        f"- {metadata.get('checkpoint', 'DA3-Small')} in both frontend/backend roles; processing resolution {metadata['resolution']} (long edge before patch-size rounding).",
         "- RGB-only input: no sensor depth, calibration, or ground-truth poses are supplied to SLAM.",
-        "- Every tenth original RGB frame across each sequence; no accuracy-based frame selection.",
+        "- Every tenth original RGB frame up to the recorded frame cap; no accuracy-based frame selection.",
         "- Execution mode and queue capacity are recorded per sequence below; mapping settings are in results.json.",
         "- Each online/corrected trajectory gets its own full-trajectory Sim(3) alignment to motion-capture ground truth.",
         "- One-to-one timestamp matching within 20 ms. RPE uses consecutive matched sampled frames, not a fixed one-second interval.",
@@ -323,7 +341,7 @@ def write_report(
     lines += [
         "## Interpretation and limits",
         "",
-        "This first real-data baseline exercises pretrained inference and the full Python SLAM path on two sequences from one standard dataset. Sampling and a small CPU model make it a reduced benchmark, not a full-rate TUM evaluation. The paper uses a stronger backend; these results cannot be compared directly with its tables. Ground-truth alignment uses the complete run and is offline. Loops are enabled but successful loop closure is not guaranteed. No held-out-training-data claim is made for the upstream pretrained checkpoint.",
+        "This sampled replay exercises pretrained inference and the Python SLAM path. The paper uses a different protocol; these results cannot be compared directly with its tables. Ground-truth alignment uses the complete run and is offline. Loops are enabled but successful loop closure is not guaranteed. No held-out-training-data claim is made for the upstream pretrained checkpoint.",
         "",
         "The report retains both online and corrected metrics so backend regressions are visible. No accuracy threshold was tuned on these sequences. Automated checks enforce finite outputs, timestamp association, coverage, and consistency of saved metrics; they do not certify research-quality accuracy.",
         "",
