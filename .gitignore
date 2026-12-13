@@ -17,3 +17,4 @@ reports/**/runtime/
 /reports/
 /wandb/
 /wandb-data/
+*.rrd
