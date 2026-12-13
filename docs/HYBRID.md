@@ -1,0 +1,65 @@
+# Hybrid monocular tracking on a CUDA host
+
+Experimental. The default benchmark remains dense DA3. This separate method
+changes frame persistence, model frequency, numerical precision and the
+mapping time span. Accuracy and timing need joint evaluation.
+
+## Run
+
+From the controller, point at an immutable commit containing the tracker.
+Each invocation owns a fresh output path. For Colab the hybrid option installs
+Debian OpenCV development packages in the disposable VM. On an existing Linux
+host specify `--host name` and provision a C++17 compiler, OpenCV 4 video and
+calib3d headers and libraries first. The controller never runs apt on that host.
+
+~~~sh
+commit=$(git rev-parse HEAD)
+uv run --no-sync python -m slam_lab.remote --adc --commit "$commit" \
+  --stride 1 --batched-graph --full --output reports/dense-capacity
+uv run --no-sync python -m slam_lab.remote --adc --commit "$commit" \
+  --stride 1 --batched-graph --full --hybrid-interval 16 --overlap-keys \
+  --trt-mlp --output reports/hybrid-capacity
+~~~
+
+Repeat with `--paced` in new directories for online deadlines. Omit
+`--trt-mlp` to measure the PyTorch hybrid and omit `--overlap-keys` for
+synchronous learned updates. Use a single reserved host to alternate methods
+on the same VM. Pin input, model and driver versions. Run the shorter
+`--frames 80` protocol before full sequences. An existing plan can be
+resumed using the same arguments and `--recover` after the remote task ends.
+
+For local builds use `sh native/build.sh build/track.so` after creating
+`build/`. Run `SLAM_TRACKER=$PWD/build/track.so uv run --no-sync pytest tests/test_hybrid.py`.
+Pass only a trusted library path to `scripts/benchmark_tum.py --native-tracker
+build/track.so --keyframe-interval 16` with the usual TUM arguments. The
+shared library executes in the host process. Use the isolated environment
+created by the remote worker for CUDA validation. TensorRT 10.16.1.11
+CUDA 13 libraries and bindings are installed explicitly after the locked
+uv sync. They are Linux GPU runtime dependencies outside the portable lock.
+The controller records the additional package list, engine verification,
+tracker digest and invocation. No serialized engine or model is committed.
+
+## Interpretation
+
+- Sparse tracking uses forward and backward Lucas–Kanade flow, learned depth
+  and predicted intrinsics, then RANSAC PnP. VGA processing uses half size.
+  Recheck the refined pose against the tracked pixels and require at least
+  15 consistent points, half the tracks and local motion within half the
+  point depth. Lost tracks trigger a fresh learned key. Input is RGB only.
+- Only learned keys persist as uncompressed NPZ files. Windows still overlap
+  in keyframe coordinates. The actual key indices are in keyframes.json.
+  A correction's anchor ID indexes that list. Online outputs preserve the
+  original estimates. Corrected sparse poses rigidly follow their original
+  key using the estimated local offset. Changes in graph scale within that
+  offset are not interpolated. Monocular scale is unobservable.
+- Overlap allows one outstanding learned key. A successful PnP estimate
+  releases the online pose immediately while DA3 processes that key.
+  An unfinished key can block recovery or the next scheduled key.
+  The first frame still waits for initialization. Timestamp pacing includes
+  image decoding and backlog. The last frame has no next-frame deadline.
+- TensorRT replaces the twelve feed-forward layers in each DA3-Small DINO
+  encoder. The matrix products use FP16, GELU uses FP32 and attention,
+  heads and preprocessing retain their upstream paths. Model loading,
+  engine build with per-block probes and warm-up are separate from replay.
+  Replay includes graph drain. The two model contexts never share mutable
+  execution state. Worker scheduling can change key selection and accuracy.

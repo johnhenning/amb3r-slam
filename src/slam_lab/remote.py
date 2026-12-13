@@ -36,6 +36,10 @@ def worker(
     stride: int = 10,
     paced: bool = False,
     batched_graph: bool = False,
+    hybrid_interval: int | None = None,
+    overlap_keys: bool = False,
+    trt_mlp: bool = False,
+    install_opencv: bool = False,
 ) -> str:
     """Run inside a unique attempt directory. Keep caches outside artifacts."""
     if not re.fullmatch("[0-9a-f]{40}", commit):
@@ -51,6 +55,29 @@ def worker(
         cap += " --paced"
     if batched_graph:
         cap += " --batched-graph"
+    setup = ""
+    if hybrid_interval is not None:
+        if hybrid_interval < 2:
+            raise ValueError("Hybrid interval must be >= 2")
+        if install_opencv:
+            setup += """apt-get update -qq
+DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends libopencv-video-dev libopencv-calib3d-dev
+dpkg-query -W 'libopencv*' > "$out/opencv.txt"
+"""
+        setup += """sh native/build.sh "$PWD/track.so"
+SLAM_TRACKER="$PWD/track.so" .venv/bin/python -m pytest -q tests/test_hybrid.py
+"""
+        cap += f" --native-tracker track.so --keyframe-interval {hybrid_interval}"
+        if overlap_keys:
+            cap += " --overlap-keys"
+    elif overlap_keys or install_opencv:
+        raise ValueError("Select a hybrid interval first")
+    if trt_mlp:
+        setup += """uv pip install --no-deps tensorrt-cu13==10.16.1.11 tensorrt-cu13-bindings==10.16.1.11 tensorrt-cu13-libs==10.16.1.11 --extra-index-url https://pypi.nvidia.com
+uv pip list --format json > "$out/packages-trt.json"
+SLAM_TRT=1 .venv/bin/python -m pytest -q tests/test_trt_mlp.py
+"""
+        cap += " --trt-mlp"
     return f"""set -euo pipefail
 out=$PWD/artifacts
 cache=$HOME/.cache/slam-lab
@@ -80,7 +107,7 @@ with cuda_monitor() as (hardware,sample):
     x = torch.arange(16, device="cuda").reshape(4,4).float()
     torch.testing.assert_close((x @ x.T).cpu(), x.cpu() @ x.cpu().T)
     print(sample())' > "$out/probe.txt"
-.venv/bin/python -u scripts/benchmark_tum.py --device cuda --warmup --download \\
+{setup}.venv/bin/python -u scripts/benchmark_tum.py --device cuda --warmup --download \\
  --data "$cache/tum" --sequences {shlex.quote(sequence)} --revision {MODEL} {cap} \\
  --output "$out/replay"
 """
@@ -180,6 +207,9 @@ def main() -> None:
     parser.add_argument(
         "--recover", action="store_true", help="Reconnect to the pending attempt in this output"
     )
+    parser.add_argument("--hybrid-interval", type=int, help="Maximum frames between learned keys")
+    parser.add_argument("--overlap-keys", action="store_true")
+    parser.add_argument("--trt-mlp", action="store_true")
     parser.add_argument("--stride", type=int, default=10, help="Sample every Nth source frame")
     parser.add_argument(
         "--paced", action="store_true", help="Follow sensor timestamps and measure deadlines"
@@ -204,6 +234,10 @@ def main() -> None:
         stride=args.stride,
         paced=args.paced,
         batched_graph=args.batched_graph,
+        hybrid_interval=args.hybrid_interval,
+        overlap_keys=args.overlap_keys,
+        trt_mlp=args.trt_mlp,
+        install_opencv=args.host is None and args.hybrid_interval is not None,
     )
     config = dict(
         commit=args.commit,
@@ -215,6 +249,12 @@ def main() -> None:
     )
     if args.stride != 10 or args.paced or args.batched_graph:
         config.update(stride=args.stride, paced=args.paced, batched_graph=args.batched_graph)
+    if args.hybrid_interval or args.trt_mlp:
+        config.update(
+            hybrid_interval=args.hybrid_interval,
+            overlap_keys=args.overlap_keys,
+            trt_mlp=args.trt_mlp,
+        )
     root = args.output
     manifest = root / "plan.json"
     if manifest.exists():

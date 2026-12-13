@@ -127,3 +127,26 @@ def test_remote_timing_options_are_explicit() -> None:
     )
     with pytest.raises(ValueError, match="stride"):
         remote.worker("c" * 40, 80, "freiburg1_xyz", stride=0)
+
+
+def test_hybrid_provisioning() -> None:
+    import subprocess
+
+    for install in (True, False):
+        cmd = remote.worker(
+            "d" * 40,
+            None,
+            "freiburg1_xyz",
+            stride=1,
+            hybrid_interval=12,
+            overlap_keys=True,
+            trt_mlp=True,
+            install_opencv=install,
+        )
+        subprocess.run(["bash", "-n"], input=cmd, text=True, check=True)
+        assert ("apt-get" in cmd) == install
+        assert cmd.index("sh native/build.sh") < cmd.index("SLAM_TRACKER=")
+        assert cmd.index("SLAM_TRT=") < cmd.index("scripts/benchmark_tum.py")
+        assert "--native-tracker track.so --keyframe-interval 12 --overlap-keys --trt-mlp" in cmd
+    with pytest.raises(ValueError, match="hybrid interval"):
+        remote.worker("d" * 40, 8, "freiburg1_xyz", overlap_keys=True)
