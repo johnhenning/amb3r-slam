@@ -8,9 +8,9 @@ from unittest.mock import patch
 
 import numpy as np
 
-from amber_slam.adapters import DA3Model
-from amber_slam.contracts import Array
-from amber_slam.types import Frame
+from slam_lab.adapters import DA3Model
+from slam_lab.contracts import Array
+from slam_lab.types import Frame
 
 
 def test_da3_w2c_conversion_and_reference_reordering() -> None:

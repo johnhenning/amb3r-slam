@@ -7,9 +7,9 @@ from pathlib import Path
 
 import numpy as np
 
-from amber_slam.benchmark import sha256_file
-from amber_slam.davis import Davis
-from amber_slam.sensors import Events, Kind, replay
+from slam_lab.benchmark import sha256_file
+from slam_lab.davis import Davis
+from slam_lab.sensors import Events, Kind, replay
 
 
 def main() -> None:
@@ -22,8 +22,8 @@ def main() -> None:
         for p in [
             *(args.data / f for f in ("events.txt", "calib.txt", "imu.txt")),
             Path(__file__),
-            Path(__file__).resolve().parents[1] / "src/amber_slam/davis.py",
-            Path(__file__).resolve().parents[1] / "src/amber_slam/sensors.py",
+            Path(__file__).resolve().parents[1] / "src/slam_lab/davis.py",
+            Path(__file__).resolve().parents[1] / "src/slam_lab/sensors.py",
         ]
     }
     start = time.perf_counter()

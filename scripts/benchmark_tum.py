@@ -10,7 +10,7 @@ import tarfile
 import urllib.request
 from pathlib import Path
 
-from amber_slam.benchmark import (
+from slam_lab.benchmark import (
     TUM_SEQUENCES,
     environment_metadata,
     run_tum_sequence,
@@ -64,8 +64,8 @@ def main() -> None:
     from huggingface_hub import snapshot_download
     from threadpoolctl import threadpool_limits
 
-    from amber_slam.adapters import DA3Model
-    from amber_slam.backend import SlamConfig
+    from slam_lab.adapters import DA3Model
+    from slam_lab.backend import SlamConfig
 
     torch.set_num_threads(args.threads)
     torch.manual_seed(0)
@@ -88,7 +88,7 @@ def main() -> None:
         resolution=args.resolution,
         command=sys.argv,
         sources={
-            str(path): sha256_file(path) for path in sorted(Path("src/amber_slam").glob("*.py"))
+            str(path): sha256_file(path) for path in sorted(Path("src/slam_lab").glob("*.py"))
         },
     )
     frontend = DA3Model(str(checkpoint), "cpu", args.resolution)

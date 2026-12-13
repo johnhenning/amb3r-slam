@@ -4,8 +4,8 @@ import numpy as np
 import pytest
 from test_experiments import DummyApproach
 
-from amber_slam.sensor_experiment import run_sensors
-from amber_slam.sensors import (
+from slam_lab.sensor_experiment import run_sensors
+from slam_lab.sensors import (
     RGB,
     Calibration,
     Events,

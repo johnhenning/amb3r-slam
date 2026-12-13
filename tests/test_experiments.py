@@ -6,9 +6,9 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from amber_slam.contracts import JsonObject
-from amber_slam.experiments import Trajectory, run_experiment
-from amber_slam.types import Frame
+from slam_lab.contracts import JsonObject
+from slam_lab.experiments import Trajectory, run_experiment
+from slam_lab.types import Frame
 
 
 class DummyApproach:
@@ -38,7 +38,7 @@ def test_shared_replay(
     tmp_path: Path, failure: str | None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # Unit-test lifecycle/evaluation independently of host /proc availability.
-    monkeypatch.setattr("amber_slam.experiments.ReplayProfiler", MagicMock())
+    monkeypatch.setattr("slam_lab.experiments.ReplayProfiler", MagicMock())
     data = tmp_path / "data"
     data.mkdir()
     for i in range(4):
@@ -79,10 +79,10 @@ def test_shared_replay(
         assert result["metrics"]["final"]["ate_rmse_m"] < 1e-8
         with pytest.raises(FileExistsError):
             run()
-        from amber_slam.experiment_cli import main
+        from slam_lab.experiment_cli import main
 
         monkeypatch.setattr(
-            "amber_slam.experiment_cli.load_factory",
+            "slam_lab.experiment_cli.load_factory",
             lambda spec: lambda output, config: DummyApproach(),
         )
         config_path = tmp_path / "config.json"
@@ -125,8 +125,8 @@ def test_reject_invalid_trajectory() -> None:
 def test_amber_adapter_drains_and_closes(tmp_path: Path, asynchronous: bool) -> None:
     from test_pipeline import OracleModel
 
-    from amber_slam.approaches import AmberApproach
-    from amber_slam.backend import SlamConfig
+    from slam_lab.approaches import AmberApproach
+    from slam_lab.backend import SlamConfig
 
     method = AmberApproach(
         tmp_path,
@@ -150,12 +150,12 @@ def test_amber_adapter_drains_and_closes(tmp_path: Path, asynchronous: bool) -> 
 
 
 def test_cli_factory_validation(tmp_path: Path) -> None:
-    from amber_slam.experiment_cli import load_factory, main, read_object
+    from slam_lab.experiment_cli import load_factory, main, read_object
 
     with pytest.raises(ValueError, match="module:callable"):
         load_factory("missing_separator")
     with pytest.raises(ValueError, match="not callable"):
-        load_factory("amber_slam.experiment_cli:__name__")
+        load_factory("slam_lab.experiment_cli:__name__")
     config = tmp_path / "config.json"
     config.write_text("[]")
     with pytest.raises(ValueError, match="JSON object"):
@@ -181,7 +181,7 @@ def test_cli_factory_validation(tmp_path: Path) -> None:
 
 
 def test_offline_export_without_amber_metadata(tmp_path: Path) -> None:
-    from amber_slam.experiment_tracking import export_run
+    from slam_lab.experiment_tracking import export_run
 
     # Synthetic export-contract fixture, not a benchmark measurement.
     run = tmp_path / "fixture"

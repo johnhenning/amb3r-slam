@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from amber_slam.profiling import ReplayProfiler
+from slam_lab.profiling import ReplayProfiler
 
 
 def test_profile_records_stages_and_memory(tmp_path: Path) -> None:
@@ -39,7 +39,7 @@ def test_waited_cpu_and_sampled_descendants(tmp_path: Path) -> None:
 import subprocess
 import sys
 from pathlib import Path
-from amber_slam.profiling import ReplayProfiler
+from slam_lab.profiling import ReplayProfiler
 with ReplayProfiler(Path(sys.argv[1]), interval_s=.01, tree=True):
     subprocess.run([sys.executable, "-c",
         "import time; x=bytearray(8000000); sum(range(1000000)); time.sleep(0.3)"], check=True)

@@ -6,12 +6,12 @@ import numpy as np
 import pytest
 from test_pipeline import OracleModel
 
-from amber_slam.backend import SlamConfig
-from amber_slam.contracts import Array
-from amber_slam.geometry import Sim3
-from amber_slam.modalities import icp, project_lidar_depth, voxel_overlap
-from amber_slam.runtime import SlamSystem
-from amber_slam.types import Frame
+from slam_lab.backend import SlamConfig
+from slam_lab.contracts import Array
+from slam_lab.geometry import Sim3
+from slam_lab.modalities import icp, project_lidar_depth, voxel_overlap
+from slam_lab.runtime import SlamSystem
+from slam_lab.types import Frame
 
 
 @pytest.mark.parametrize("asynchronous", [False, True])

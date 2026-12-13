@@ -14,7 +14,7 @@ than assuming a previous conversation's status is still current.
 
 ## Code map
 
-- `src/amber_slam/runtime.py`: tracking caller plus bounded mapping/graph workers.
+- `src/slam_lab/runtime.py`: tracking caller plus bounded mapping/graph workers.
 - `frontend.py`, `backend.py`, `geometry.py`: tracking, corrections and geometry.
 - `benchmark.py`, `profiling.py`: legacy TUM replay, evaluation, resource traces.
 - `experiments.py`, `approaches.py`, `experiment_cli.py`: method-neutral replay

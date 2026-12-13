@@ -40,6 +40,11 @@ the C++/iOS/Android boundary and acceptance gates.
 
 ## Install
 
+The distribution and CLI are named `slam-lab`. Use `import slam_lab` in Python and
+`slam-lab --help` or `python -m slam_lab --help` in a shell. The old `amber_slam`
+imports and `amber` command remain available. When upgrading an existing checkout,
+run `uv sync` with your usual extras to replace the old `amber-slam` distribution.
+
 Install [uv](https://docs.astral.sh/uv/getting-started/installation/). The
 project pins Python 3.12 in `.python-version`; uv manages the environment and
 resolves dependencies from the committed `uv.lock`. From the repository root:
@@ -76,7 +81,7 @@ converters. Monocular runs ignore depth for geometric inference, while metric
 mode uses registered sensor depth to calibrate scale.
 
 ```bash
-uv run --no-sync amber run \
+uv run --no-sync slam-lab run \
   --manifest data/my_sequence.json --sequence my-sequence \
   --frontend depth-anything/DA3-SMALL \
   --backend depth-anything/DA3-GIANT \
@@ -91,7 +96,7 @@ substituted. Record the chosen model/revision when comparing results.
 Live camera (a desktop with a camera and sufficient compute):
 
 ```bash
-uv run --no-sync amber run --camera 0 --async-backend \
+uv run --no-sync slam-lab run --camera 0 --async-backend \
   --device cuda --output runs/live --max-frames 600
 ```
 
@@ -116,7 +121,7 @@ of the paper’s accuracy tables. [Reproduction commands and test protocol](docs
 ## Evaluate and export a map
 
 ```bash
-uv run --no-sync amber evaluate data/groundtruth.tum runs/my-sequence/trajectory.tum \
+uv run --no-sync slam-lab evaluate data/groundtruth.tum runs/my-sequence/trajectory.tum \
   --alignment sim3 --output runs/my-sequence/metrics.json
 uv run --no-sync scripts/export_map.py runs/my-sequence runs/my-sequence/map.ply
 ```
@@ -133,10 +138,10 @@ These commands train a **tiny independent model on analytic fixtures**, not
 DA3, and test the training/deployment plumbing:
 
 ```bash
-uv run --no-sync amber synthetic data/synthetic --frames 16 --size 32
-uv run --no-sync amber train configs/smoke_train.json
-uv run --no-sync amber export runs/smoke_training/last.pt runs/smoke_training/model.onnx --views 4
-uv run --no-sync amber benchmark runs/smoke_training/model.onnx
+uv run --no-sync slam-lab synthetic data/synthetic --frames 16 --size 32
+uv run --no-sync slam-lab train configs/smoke_train.json
+uv run --no-sync slam-lab export runs/smoke_training/last.pt runs/smoke_training/model.onnx --views 4
+uv run --no-sync slam-lab benchmark runs/smoke_training/model.onnx
 ```
 
 Use the ONNX model as a frontend with `--model onnx` only when its fixed view
@@ -150,7 +155,7 @@ mobile model.
 
 Source repository: https://github.com/johnhenning/slam-lab
 The downloadable archive includes `repository.bundle` containing Git history.
-To restore a checkout: `git clone repository.bundle amber-slam-checkout`.
+To restore a checkout: `git clone repository.bundle slam-lab-checkout`.
 The ordinary source files are also included for immediate review.
 Checkpoints, datasets and run outputs are excluded from version control. The
 original code is MIT licensed; external software, checkpoints and datasets

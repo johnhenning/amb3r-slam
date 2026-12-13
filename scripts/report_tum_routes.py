@@ -17,9 +17,9 @@ import numpy as np
 from evo.core.metrics import APE, PoseRelation, StatisticsType
 from evo.core.trajectory import PoseTrajectory3D
 
-from amber_slam.benchmark import sha256_file, trajectory_diagnostics
-from amber_slam.contracts import JsonObject
-from amber_slam.evaluation import associate, evaluate, read_tum
+from slam_lab.benchmark import sha256_file, trajectory_diagnostics
+from slam_lab.contracts import JsonObject
+from slam_lab.evaluation import associate, evaluate, read_tum
 
 
 def validate(path: Path, result: JsonObject) -> JsonObject:

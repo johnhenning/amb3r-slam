@@ -1,6 +1,6 @@
 # Reference inertial estimation
 
-`amber_slam.inertial` uses a 15-dimensional local error ordered as world position, world velocity, right body attitude perturbation in radians, gyro bias and accelerometer bias. Pass a world gravity vector and SI specific force. Each sample spans the supplied positive interval in seconds. The first-order discretization holds world acceleration at the start attitude and integrates constant body angular rate. White sample errors and independent end-of-step bias increments use continuous noise densities.
+`slam_lab.inertial` uses a 15-dimensional local error ordered as world position, world velocity, right body attitude perturbation in radians, gyro bias and accelerometer bias. Pass a world gravity vector and SI specific force. Each sample spans the supplied positive interval in seconds. The first-order discretization holds world acceleration at the start attitude and integrates constant body angular rate. White sample errors and independent end-of-step bias increments use continuous noise densities.
 
 `ErrorStateFilter.predict` propagates state and covariance. `update_position` accepts a local ENU measurement with positive definite covariance, returns NIS and acceptance, and uses a Joseph update and attitude reset. Supply an optional body-frame lever_arm from the IMU to the antenna in meters. The attitude Jacobian accounts for rotation of this offset. `preintegrate` returns local increments, full covariance and first-order bias sensitivity. Reintegrate for large bias or sample interval changes.
 

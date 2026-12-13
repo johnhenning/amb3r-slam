@@ -13,9 +13,9 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from amber_slam.benchmark import sha256_file, trajectory_diagnostics, tum_rgb_samples
-from amber_slam.datasets import prepare_tum
-from amber_slam.evaluation import associate, evaluate, read_tum
+from slam_lab.benchmark import sha256_file, trajectory_diagnostics, tum_rgb_samples
+from slam_lab.datasets import prepare_tum
+from slam_lab.evaluation import associate, evaluate, read_tum
 
 SEQUENCES = ("freiburg1_xyz", "freiburg1_desk")
 

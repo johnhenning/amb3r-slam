@@ -2,8 +2,8 @@ import numpy as np
 import pytest
 from scipy.spatial.transform import Rotation
 
-from amber_slam.inertial import ErrorStateFilter, Noise, State, consistency, preintegrate, propagate
-from amber_slam.sensors import Imu
+from slam_lab.inertial import ErrorStateFilter, Noise, State, consistency, preintegrate, propagate
+from slam_lab.sensors import Imu
 
 noise = Noise(0.01, 0.02, 0.001, 0.003)
 g = np.array([0.0, 0.0, -9.81])
@@ -81,8 +81,8 @@ def test_antenna_jacobian() -> None:
 
 
 def test_gnss_ins() -> None:
-    from amber_slam.gnss import GnssIns
-    from amber_slam.sensors import Calibration, Gnss, Packet
+    from slam_lab.gnss import GnssIns
+    from slam_lab.sensors import Calibration, Gnss, Packet
 
     mount = np.eye(4)
     mount[0, 3] = 1

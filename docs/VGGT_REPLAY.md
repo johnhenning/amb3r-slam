@@ -9,8 +9,8 @@ Create method.json with absolute paths:
 ```
 
 ```sh
-uv run --no-sync python -m amber_slam.experiment_cli \
-  --factory amber_slam.vggt_approach:create --approach vggt-slam-2 \
+uv run --no-sync python -m slam_lab.experiment_cli \
+  --factory slam_lab.vggt_approach:create --approach vggt-slam-2 \
   --revision 35327ac28b7d193df9ccc39ba6346052bb6f1207 \
   --config method.json --data data/tum/rgbd_dataset_freiburg1_room \
   --output reports/vggt-trial-001

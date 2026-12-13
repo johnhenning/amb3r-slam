@@ -1,3 +1,3 @@
-"""Independent research implementation. All camera poses are camera-to-world."""
+"""Compatibility imports for releases before the SLAM Lab rename."""
 
-__version__ = "0.1.0"
+from slam_lab import __version__ as __version__

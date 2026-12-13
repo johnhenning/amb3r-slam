@@ -3,9 +3,9 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "amber-slam"
+name = "slam-lab"
 version = "0.1.0"
-description = "Independent AMB3R-SLAM reproduction and experimental mobile student"
+description = "SLAM and state estimation research library"
 requires-python = ">=3.12,<3.13"
 dependencies = ["numpy>=1.24,<3", "scipy>=1.10,<2", "Pillow>=10", "opencv-python-headless>=4.8"]
 
@@ -38,7 +38,8 @@ dev = ["pytest>=8", "ruff>=0.9", "pyrefly>=1.3.1"]
 depth-anything-3 = { git = "https://github.com/ByteDance-Seed/Depth-Anything-3", rev = "3d835ec1a5802d64a8b8b15f817a1ab54809bfe4" }
 
 [project.scripts]
-amber = "amber_slam.cli:main"
+slam-lab = "slam_lab.cli:main"
+amber = "slam_lab.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

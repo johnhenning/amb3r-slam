@@ -10,9 +10,9 @@ import numpy as np
 import pytest
 from test_pipeline import OracleModel
 
-from amber_slam.backend import BackendUpdate, SlamConfig, Submap
-from amber_slam.runtime import SlamSystem
-from amber_slam.types import Frame
+from slam_lab.backend import BackendUpdate, SlamConfig, Submap
+from slam_lab.runtime import SlamSystem
+from slam_lab.types import Frame
 
 
 def frame(index: int) -> Frame:
