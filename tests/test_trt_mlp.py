@@ -25,14 +25,16 @@ def test_reject_training() -> None:
 
 
 @pytest.mark.skipif(not os.getenv("SLAM_TRT"), reason="Requires CUDA and TensorRT")
-def test_engine() -> None:
+@pytest.mark.parametrize("build", range(3))
+def test_engine(build: int) -> None:
     trt = import_module("tensorrt")
     logger = trt.Logger(trt.Logger.ERROR)
     executor = Executor(trt, logger, build_engine(trt, logger))
     torch.manual_seed(0)
+
     model = MLP().eval().cuda()
     fast = FeedForward(model, executor)
     for n in [1, 109, 432, 1600]:
         x = torch.randn(1, n, WIDTH, device="cuda")
         torch.testing.assert_close(fast(x), model(x), atol=0.002, rtol=0.002)
-    assert executor.calls == 4
+    assert executor.calls == 4, f"build {build}"
