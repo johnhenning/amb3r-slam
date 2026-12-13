@@ -143,7 +143,9 @@ def run_sensors(
             "finish_s": finish,
             "end_to_end_fps": len(times) / elapsed,
             "missing_poses": int((~present).sum()),
-            "resumed_estimates": int(np.count_nonzero(~present[:-1] & present[1:])),
+            "resumed_estimates": int(
+                np.count_nonzero(~present[:-1] & present[1:] & np.maximum.accumulate(present)[:-1])
+            ),
             "push_latency_ms": {f"p{q}": float(np.percentile(latency, q)) for q in (50, 95, 99)},
             "diagnostics": getattr(method, "diagnostics", {}),
         },

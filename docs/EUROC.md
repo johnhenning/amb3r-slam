@@ -1,0 +1,19 @@
+# EuRoC stereo visual-inertial replay
+
+Use Python 3.12 with the locked benchmark extra. Separately clone [OpenVINS](https://github.com/rpng/open_vins/tree/69488123ed9362dd44b6f28e7f4680abbff1442b) and check out that revision. Upstream is GPLv3. The optional standalone executable links OpenVINS and is built locally. No third-party source or binary is bundled. Use a clean checkout and a new build directory.
+
+On Linux install g++, pkg-config, Eigen3, OpenCV 4 development libraries, Ceres, glog, gflags and Boost system, filesystem, thread and date-time development packages. The bridge uses C++17, single-threaded OpenCV and synchronous initialization, without ROS, simulation, ground-truth initialization or ArUco. It uses the upstream euroc_mav configuration including online calibration. The adapter evaluates body estimates transformed with the fixed dataset camera extrinsics. It consumes an IMU endpoint past the corrected camera time when available. Its output is a sampled filter trajectory, without offline smoothing.
+
+~~~bash
+bash cpp/openvins/build.sh /path/to/open_vins build-openvins
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+for n in 1 2; do
+  uv run --no-sync python scripts/benchmark_euroc.py --data data/V1_01_easy \
+    --checkout /path/to/open_vins --binary build-openvins/openvins \
+    --output reports/ov-full/trial-$n
+done
+~~~
+
+Supply an extracted [V1_01_easy archive](https://huggingface.co/datasets/pepijn223/euroc-mirror/tree/d05bd6a92a5f456562153f83d65805fea27cb57d) containing mav0. SHA-256 of the tested archive is `a920fe5b5e69a6ad19b32f1cfaf90ac2f59d45dfd1ca18cc9722e07684ba45fa`. Respect original EuRoC dataset terms. Set EUROC_V1_01, OPENVINS_CHECKOUT and OPENVINS_BINARY to opt into the 320-frame integration test.
+
+Use the same binary, calibration, input digest, host and source files across repeats. Evaluation uses state_groundtruth_estimate0, body-to-left-camera conversion, one-to-one matches within 20 ms and SE(3) without scale fitting. Inspect coverage and errors together. Offline wall time includes decoding, hashing, staging, startup and drain. Do not equate it with native filter speed.
