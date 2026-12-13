@@ -1,6 +1,6 @@
 """Experimental offline adapter for the upstream VGGT-SLAM 2.0 CLI."""
 
-import subprocess
+import re
 from pathlib import Path
 
 import numpy as np
@@ -9,6 +9,7 @@ from scipy.spatial.transform import Rotation
 
 from .contracts import JsonObject
 from .experiments import Trajectory
+from .external import run_child, verify_checkout
 from .types import Frame
 
 UPSTREAM_REVISION = "35327ac28b7d193df9ccc39ba6346052bb6f1207"
@@ -19,6 +20,8 @@ def parse_poses(path: Path, timestamps: list[float]) -> Trajectory:
 
     Overlapping submaps can repeat IDs; retain the last exported estimate.
     """
+    if not np.isfinite(timestamps).all() or np.any(np.diff(timestamps) <= 0):
+        raise ValueError("Invalid original timestamps")
     rows = np.loadtxt(path, ndmin=2)
     if rows.shape[1] != 8 or not np.isfinite(rows).all():
         raise ValueError("Expected finite VGGT TUM rows with eight columns")
@@ -42,6 +45,9 @@ def parse_poses(path: Path, timestamps: list[float]) -> Trajectory:
 class VggtReplayApproach:
     """Spool lossless RGB frames; run upstream in its separate Python environment."""
 
+    execution_mode = "offline-subprocess"
+    revision = UPSTREAM_REVISION
+
     def __init__(
         self,
         output: Path,
@@ -55,19 +61,21 @@ class VggtReplayApproach:
     ) -> None:
         self.output = output.resolve()
         self.checkout = checkout.resolve(strict=True)
-        self.python = python.resolve(strict=True)
+        # Resolving a venv Python symlink bypasses the installed environment.
+        self.python = python.absolute()
+        if not self.python.is_file():
+            raise FileNotFoundError(self.python)
+        self.diagnostics: JsonObject = {}
         self.timeout = timeout
-        if timeout <= 0 or submap_size < 2 or max_loops not in (0, 1) or min_disparity < 0:
+        if (
+            not np.isfinite([timeout, min_disparity]).all()
+            or timeout <= 0
+            or submap_size < 2
+            or max_loops not in (0, 1)
+            or min_disparity < 0
+        ):
             raise ValueError("Invalid VGGT replay configuration")
-        revision = subprocess.check_output(
-            ["git", "rev-parse", "HEAD"], cwd=self.checkout, text=True
-        ).strip()
-        if revision != UPSTREAM_REVISION:
-            raise ValueError(f"Expected VGGT revision {UPSTREAM_REVISION}, got {revision}")
-        if subprocess.check_output(
-            ["git", "status", "--porcelain", "--untracked-files=no"], cwd=self.checkout, text=True
-        ).strip():
-            raise ValueError("VGGT checkout has tracked modifications")
+        verify_checkout(self.checkout, self.revision)
         self.images = self.output / "rgb"
         self.images.mkdir(parents=True, exist_ok=False)
         self.timestamps: list[float] = []
@@ -91,6 +99,8 @@ class VggtReplayApproach:
             self.timestamps and frame.timestamp <= self.timestamps[-1]
         ):
             raise ValueError("Expected strictly increasing timestamps")
+        if frame.rgb.dtype != np.uint8 or frame.rgb.ndim != 3 or frame.rgb.shape[-1] != 3:
+            raise ValueError("Expected uint8 RGB")
         Image.fromarray(frame.rgb).save(self.images / f"{frame.index:09d}.png")
         self.timestamps.append(frame.timestamp)
 
@@ -101,26 +111,32 @@ class VggtReplayApproach:
         if len(self.timestamps) < 3:
             raise ValueError("Need at least three input frames")
         poses = self.output / "poses.txt"
-        with (self.output / "upstream.log").open("wb") as log:
-            subprocess.run(
-                [
-                    str(self.python),
-                    str(self.checkout / "main.py"),
-                    "--image_folder",
-                    str(self.images),
-                    "--log_results",
-                    "--skip_dense_log",
-                    "--log_path",
-                    str(poses),
-                    *self.options,
-                ],
-                cwd=self.checkout,
-                stdout=log,
-                stderr=subprocess.STDOUT,
-                stdin=subprocess.DEVNULL,
-                timeout=self.timeout,
-                check=True,
-            )
+        if poses.exists():
+            raise FileExistsError(poses)
+        log = self.output / "upstream.log"
+        run_child(
+            [
+                str(self.python),
+                "-P",
+                str(Path(__file__).with_name("_vggt_headless.py").absolute()),
+                "--image_folder",
+                str(self.images),
+                "--log_results",
+                "--skip_dense_log",
+                "--log_path",
+                str(poses),
+                *self.options,
+            ],
+            self.checkout,
+            log,
+            self.timeout,
+        )
+        with log.open(errors="replace") as stream:
+            for line in stream:
+                if match := re.fullmatch(
+                    r"Total number of (submaps|loop closures) in map (\d+)", line.strip()
+                ):
+                    self.diagnostics[match[1].replace(" ", "_")] = int(match[2])
         return parse_poses(poses, self.timestamps)
 
     def close(self) -> None:

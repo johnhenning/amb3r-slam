@@ -21,3 +21,96 @@ def test_rejects_invalid_export(tmp_path: Path, bad_row: str) -> None:
     path.write_text("0 0 0 0 0 0 0 1\n2 0 0 0 0 0 0 1\n" + bad_row)
     with pytest.raises(ValueError):
         parse_poses(path, [1.0, 2.0, 3.0])
+
+
+def test_headless_replay(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import sys
+
+    from amber_slam.types import Frame
+    from amber_slam.vggt_approach import VggtReplayApproach
+
+    monkeypatch.setattr("amber_slam.vggt_approach.verify_checkout", lambda *_: None)
+    (tmp_path / "vggt_slam").mkdir()
+    (tmp_path / "vggt_slam/solver.py").write_text("class Solver: pass\n")
+    (tmp_path / "main.py").write_text("""
+import sys
+from pathlib import Path
+from vggt_slam.solver import Viewer, Solver
+Viewer()
+Solver().update_all_submap_vis()
+assert '--skip_dense_log' in sys.argv and '--log_results' in sys.argv
+assert sorted(p.name for p in Path(sys.argv[sys.argv.index('--image_folder')+1]).iterdir()) == [f'{i:09d}.png' for i in range(4)]
+print('Total number of submaps in map 2')
+print('Total number of loop closures in map 0')
+Path(sys.argv[sys.argv.index('--log_path')+1]).write_text('0 0 0 0 0 0 0 1\\n2 0 1 0 0 0 0 1\\n3 1 2 3 0 0 0 1\\n')
+""")
+    method = VggtReplayApproach(tmp_path / "trial", tmp_path, Path(sys.executable))
+    assert method.python == Path(sys.executable)
+    for i in range(4):
+        method.push(Frame(i, i + 0.25, np.zeros((5, 5, 3), np.uint8)))
+    np.testing.assert_array_equal(method.finish().timestamps, [0.25, 2.25, 3.25])
+    assert method.diagnostics == {"submaps": 2, "loop_closures": 0}
+    with pytest.raises(RuntimeError):
+        method.finish()
+    method.close()
+    method.close()
+
+
+def test_child_failure(tmp_path: Path) -> None:
+    import subprocess
+    import sys
+
+    from amber_slam.external import run_child
+
+    with pytest.raises(subprocess.TimeoutExpired):
+        run_child(
+            [sys.executable, "-c", "import time; time.sleep(10)"],
+            tmp_path,
+            tmp_path / "timeout",
+            0.05,
+        )
+    with pytest.raises(subprocess.CalledProcessError):
+        run_child(
+            [sys.executable, "-c", "raise ValueError('failed')"], tmp_path, tmp_path / "error", 5
+        )
+    assert "failed" in (tmp_path / "error").read_text()
+
+
+@pytest.mark.dataset
+def test_pinned_projective_export(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Exercise real Submap, GraphMap and RQ export without loading a model."""
+    import importlib
+    import os
+    import sys
+    from unittest.mock import MagicMock
+
+    from scipy.spatial.transform import Rotation
+
+    from amber_slam.external import verify_checkout
+    from amber_slam.vggt_approach import UPSTREAM_REVISION
+
+    if "VGGT_CHECKOUT" not in os.environ:
+        pytest.skip("Set VGGT_CHECKOUT for pinned exporter test")
+    root = Path(os.environ["VGGT_CHECKOUT"])
+    verify_checkout(root, UPSTREAM_REVISION)
+    monkeypatch.syspath_prepend(str(root))
+    for unused in ("open3d", "torchvision"):
+        monkeypatch.setitem(sys.modules, unused, MagicMock())
+    graph_map = importlib.import_module("vggt_slam.map").GraphMap()
+    submap = importlib.import_module("vggt_slam.submap").Submap
+    graph = MagicMock()
+    motion = np.repeat(np.eye(4)[None], 4, axis=0)
+    motion[:, :3, :3] = Rotation.from_rotvec([[0, 0, i * 0.3] for i in range(4)]).as_matrix()
+    motion[:, 0, 3] = [0, 1, 2, 4]
+    graph.get_homography.side_effect = motion.__getitem__
+    for start, ids, loop in [(0, [0, 1], False), (2, [1, 3], False), (4, [0, 3], True)]:
+        block = submap(start)
+        block.set_lc_status(loop)
+        block.set_frame_ids([f"{i:09d}.png" for i in ids])
+        block.poses = motion[:2]
+        block.proj_mats = [np.diag([500.0, 500.0, 1.0, 1.0])] * 2
+        graph_map.add_submap(block)
+    path = tmp_path / "export"
+    graph_map.write_poses_to_file(str(path), graph)
+    actual = parse_poses(path, [0.0, 1.0, 2.0, 3.0])
+    np.testing.assert_allclose(actual.poses, motion[[0, 2, 3]], atol=1e-7)
