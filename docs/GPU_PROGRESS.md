@@ -13,14 +13,13 @@ or keychain changes are needed while ADC is valid.
 - Merged [#29](https://github.com/johnhenning/slam-lab/pull/29) after Mac tests
   and Linux CI. Five original profiler failures resolved. Mac baseline after
   this fix was 87 passed and 10 external tests skipped.
-- Draft [#30](https://github.com/johnhenning/slam-lab/pull/30) adds CUDA DA3
+- Merged [#30](https://github.com/johnhenning/slam-lab/pull/30) adds CUDA DA3
   replay, process-tree sampling, NVML traces, energy, SE(3), p99, W&B and
   Plotly. Linux CI passed. Telemetry fixtures are unit checks.
-- The stack/gpu-runner branch adds the controller. Local shell tests cover
+- Merged #31–33 for the controller, local tracking and ADC. Local shell tests cover
   disconnect after launch, failure logs, resume and teardown. Live SSH and
   CUDA tensor execution passed. Independent reproduction remains open.
-- Fixture gaps include extracted TUM, archived reports, OpenVINS, EuRoC,
-  2Fast-2Lamaa, the VGGT exporter and FoundationVIO loader. See
+- Remaining native fixture gaps are OpenVINS with EuRoC and 2Fast-2Lamaa. See
   [verification](VERIFICATION.md) for historical CPU evidence only.
 
 ## First live run
@@ -91,7 +90,7 @@ Do not use the CPU no-loops path as evidence of CUDA retrieval.
 ## Follow-up validation on the Mac
 
 [Controller PR #31](https://github.com/johnhenning/slam-lab/pull/31) passed
-Linux CI. It remains a draft behind #30. The stack/local-tracking branch
+Linux CI. It merged after #30. The stack/local-tracking branch
 adds optional MLflow SQLite support and fixes trial labels in W&B and Plotly.
 An eight-frame synthetic replay using oracle geometry and injected telemetry
 tested the dashboard, offline W&B, local MLflow artifacts and repeat import.
@@ -147,3 +146,37 @@ loop-closure evidence. Local raw results are in reports/l4-xyz-8/trial-001.
 The SSH archive arrived before confirmed teardown. The Plotly recheck,
 offline W&B export and local MLflow import succeeded. No hosted upload.
 The first probe and this short motion segment are integration checks only.
+
+## Full sampled L4 routes · 2026-12-13
+
+The controller used the ADC option in [#33](https://github.com/johnhenning/slam-lab/pull/33).
+Remote replay used the same commit as the first smoke test. A fresh second
+L4 handled a 24-frame xyz check and then the full sampled sequences in
+xyz/desk, desk/xyz, xyz/desk order. Each trial used a fresh process, Torch
+seed zero, two threads, Small in both roles, resolution 168, stride ten,
+window 12, view stride three and concurrent execution with two pending windows.
+The short check matched all 24 sampled poses. Sim(3) ATE rose from 0.0875 m
+online to 0.1234 m corrected for that prefix. Keep it distinct from full routes.
+
+Local evidence lives under reports/l4-xyz-full and reports/l4-desk-full.
+Use the snapshot exporter in [#34](https://github.com/johnhenning/slam-lab/pull/34)
+to regenerate the private Site data. The Site contains measured summaries
+and aligned samples. Retain original TUM trajectories for evaluation.
+
+Three completed full-route trials each matched all sampled frames. Values
+below are per-route medians. ATE uses independently aligned Sim(3) poses.
+Energy covers the whole GPU. P95 is push wall time, not sensor latency.
+
+| Route | Frames | Online / corrected ATE m | FPS | P95 ms | GPU % | Peak MiB | J/frame |
+|---|---:|---|---:|---:|---:|---:|---:|
+| xyz | 80 | 0.1585 / 0.1376 | 1.157 | 3091 | 1.54 | 1478 | 25.88 |
+| desk | 62 | 0.2475 / 0.1942 | 2.136 | 1527 | 2.09 | 1468 | 13.90 |
+
+Archived CPU corrected ATE was 0.1409 and 0.2100 m respectively. Input
+and reference hashes and SLAM settings matched. Software, scheduling and
+hardware differed. No causal speedup attribution follows. Graph optimization
+spans totaled a median 57.1 s on xyz and 20.65 s on desk. They overlap
+tracking. Neither replay kept up with the roughly 3 Hz sampled input.
+The L4 was released after retrieval. W&B remains offline. No paper
+reproduction. Next compare optimizer cost and per-frame deadline misses
+on paired replays. Then validate the VGGT CUDA retrieval chain.
