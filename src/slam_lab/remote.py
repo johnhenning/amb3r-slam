@@ -28,13 +28,29 @@ def transport(host: str | None, session: str, adc: bool = False) -> list[str]:
     return [*colab_cli(adc), "ssh", "-s", session, "--"]
 
 
-def worker(commit: str, frames: int | None, sequence: str) -> str:
+def worker(
+    commit: str,
+    frames: int | None,
+    sequence: str,
+    *,
+    stride: int = 10,
+    paced: bool = False,
+    batched_graph: bool = False,
+) -> str:
     """Run inside a unique attempt directory. Keep caches outside artifacts."""
     if not re.fullmatch("[0-9a-f]{40}", commit):
         raise ValueError("Expected full commit SHA")
     if frames is not None and frames < 3:
         raise ValueError("Need three or more sampled frames")
     cap = "" if frames is None else f"--max-frames {frames}"
+    if stride < 1:
+        raise ValueError("Use positive stride")
+    if stride != 10:
+        cap += f" --stride {stride}"
+    if paced:
+        cap += " --paced"
+    if batched_graph:
+        cap += " --batched-graph"
     return f"""set -euo pipefail
 out=$PWD/artifacts
 cache=$HOME/.cache/slam-lab
@@ -164,6 +180,13 @@ def main() -> None:
     parser.add_argument(
         "--recover", action="store_true", help="Reconnect to the pending attempt in this output"
     )
+    parser.add_argument("--stride", type=int, default=10, help="Sample every Nth source frame")
+    parser.add_argument(
+        "--paced", action="store_true", help="Follow sensor timestamps and measure deadlines"
+    )
+    parser.add_argument(
+        "--batched-graph", action="store_true", help="Use vectorized graph residuals"
+    )
     parser.add_argument("--repeats", type=int, default=1)
     parser.add_argument("--timeout", type=int, default=1800)
     cap = parser.add_mutually_exclusive_group()
@@ -172,7 +195,16 @@ def main() -> None:
     args = parser.parse_args()
     if min(args.repeats, args.timeout) < 1:
         parser.error("Use positive repeats and timeout")
-    script = worker(args.commit, None if args.full else args.frames, args.sequence)
+    if args.stride < 1:
+        parser.error("Use positive stride")
+    script = worker(
+        args.commit,
+        None if args.full else args.frames,
+        args.sequence,
+        stride=args.stride,
+        paced=args.paced,
+        batched_graph=args.batched_graph,
+    )
     config = dict(
         commit=args.commit,
         host=args.host,
@@ -181,6 +213,8 @@ def main() -> None:
         sequence=args.sequence,
         frames=None if args.full else args.frames,
     )
+    if args.stride != 10 or args.paced or args.batched_graph:
+        config.update(stride=args.stride, paced=args.paced, batched_graph=args.batched_graph)
     root = args.output
     manifest = root / "plan.json"
     if manifest.exists():

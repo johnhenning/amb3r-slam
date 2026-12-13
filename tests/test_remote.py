@@ -116,3 +116,14 @@ def test_adc_lifecycle(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     ]
     assert len({c[4] for c in calls}) == 1
     assert remote.transport("lab", "demo", True) == remote.transport("lab", "demo")
+
+
+def test_remote_timing_options_are_explicit() -> None:
+    default = remote.worker("c" * 40, 80, "freiburg1_xyz")
+    timing = remote.worker("c" * 40, 80, "freiburg1_xyz", stride=1, paced=True, batched_graph=True)
+    assert (
+        default.replace("--max-frames 80", "--max-frames 80 --stride 1 --paced --batched-graph")
+        == timing
+    )
+    with pytest.raises(ValueError, match="stride"):
+        remote.worker("c" * 40, 80, "freiburg1_xyz", stride=0)

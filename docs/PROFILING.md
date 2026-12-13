@@ -128,3 +128,20 @@ so its slack is NaN and it contributes only to latency percentiles. Negative
 slack means late. Delayed graph corrections are separate. Paced replay
 includes waiting, so its real-time factor cannot establish spare capacity.
 Neither mode measures an actual camera, controller, transport or actuator.
+
+To repeat a native-rate prefix on a fresh L4 from the Mac, use the same
+pushed revision for both groups. Each invocation retrieves reports and
+stops its VM. Check actual device metadata before comparing sessions.
+
+~~~sh
+rev=$(git rev-parse HEAD)
+uv run --no-sync python -m slam_lab.remote --adc --commit "$rev" --batched-graph \
+  --stride 1 --frames 80 --output reports/native-capacity
+uv run --no-sync python -m slam_lab.remote --adc --commit "$rev" --batched-graph \
+  --stride 1 --frames 80 --paced --output reports/native-paced
+~~~
+
+For the complete sampled routes use --stride 10 --full in place of
+--stride 1 --frames 80, select --sequence freiburg1_xyz or freiburg1_desk
+and give each group a fresh output directory. Use --repeats for separate
+processes within the same VM. Preserve settings on --recover.
