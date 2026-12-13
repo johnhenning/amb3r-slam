@@ -4,9 +4,9 @@ import argparse
 import json
 from pathlib import Path
 
-from amber_slam.benchmark import sha256_file
-from amber_slam.evaluation import evaluate, write_tum
-from amber_slam.lidar_replay import read_body_trajectory
+from slam_lab.benchmark import sha256_file
+from slam_lab.evaluation import evaluate, write_tum
+from slam_lab.lidar_replay import read_body_trajectory
 
 
 def main() -> None:

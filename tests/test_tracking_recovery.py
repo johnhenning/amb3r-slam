@@ -8,9 +8,9 @@ import numpy as np
 import pytest
 from test_pipeline import OracleModel
 
-from amber_slam.frontend import TrackingScaleError
-from amber_slam.runtime import SlamSystem
-from amber_slam.types import Frame
+from slam_lab.frontend import TrackingScaleError
+from slam_lab.runtime import SlamSystem
+from slam_lab.types import Frame
 
 
 @pytest.mark.parametrize("recovers", [False, True])

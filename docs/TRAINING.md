@@ -21,8 +21,8 @@ scene-held-out validation, atomic checkpoints and resume. It writes config and
 JSONL metrics. It does not acquire datasets or manage a cluster.
 
 ```bash
-uv run --no-sync amber train configs/smoke_train.json
-uv run --no-sync torchrun --nproc_per_node=4 -m amber_slam train my_training.json
+uv run --no-sync slam-lab train configs/smoke_train.json
+uv run --no-sync torchrun --nproc_per_node=4 -m slam_lab train my_training.json
 ```
 
 Set `resume` to an owned `last.pt` in the configuration. Checkpoints include

@@ -5,8 +5,8 @@ from pathlib import Path
 
 import numpy as np
 
-from amber_slam.backend import Submap
-from amber_slam.geometry import Sim3
+from slam_lab.backend import Submap
+from slam_lab.geometry import Sim3
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("run")

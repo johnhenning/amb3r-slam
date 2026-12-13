@@ -6,8 +6,8 @@ import numpy as np
 import pytest
 import torch
 
-from amber_slam.losses import geometry_loss, normalize_targets
-from amber_slam.models import GeometryTransformer, build_model
+from slam_lab.losses import geometry_loss, normalize_targets
+from slam_lab.models import GeometryTransformer, build_model
 
 
 def test_model_gradient_and_shapes() -> None:

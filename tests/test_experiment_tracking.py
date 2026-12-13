@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from amber_slam.experiment_tracking import artifact_files, numeric_metrics, resource_history
+from slam_lab.experiment_tracking import artifact_files, numeric_metrics, resource_history
 
 
 def test_resource_cpu_is_derived_from_recorded_process_time(tmp_path: Path) -> None:

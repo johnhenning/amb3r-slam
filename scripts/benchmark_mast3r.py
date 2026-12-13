@@ -5,10 +5,10 @@ import json
 from itertools import islice
 from pathlib import Path
 
-from amber_slam.benchmark import sha256_file
-from amber_slam.euroc import Euroc
-from amber_slam.mast3r_fusion import Mast3rFusion
-from amber_slam.sensor_experiment import run_sensors
+from slam_lab.benchmark import sha256_file
+from slam_lab.euroc import Euroc
+from slam_lab.mast3r_fusion import Mast3rFusion
+from slam_lab.sensor_experiment import run_sensors
 
 
 def main() -> None:

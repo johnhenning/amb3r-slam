@@ -6,10 +6,10 @@ from pathlib import Path
 
 import cv2
 
-from amber_slam.benchmark import sha256_file
-from amber_slam.euroc import Euroc
-from amber_slam.openvins import OpenVins
-from amber_slam.sensor_experiment import run_sensors
+from slam_lab.benchmark import sha256_file
+from slam_lab.euroc import Euroc
+from slam_lab.openvins import OpenVins
+from slam_lab.sensor_experiment import run_sensors
 
 
 def main() -> None:
@@ -38,7 +38,7 @@ def main() -> None:
             "sources": {
                 p.name: sha256_file(p)
                 for p in [
-                    *sorted((root / "src/amber_slam").glob("*.py")),
+                    *sorted((root / "src/slam_lab").glob("*.py")),
                     root / "uv.lock",
                     Path(__file__),
                     root / "cpp/openvins/replay.cpp",

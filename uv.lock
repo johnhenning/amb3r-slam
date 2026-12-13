@@ -19,82 +19,6 @@ wheels = [
 ]
 
 [[package]]
-name = "amber-slam"
-version = "0.1.0"
-source = { editable = "." }
-dependencies = [
-    { name = "numpy" },
-    { name = "opencv-python-headless" },
-    { name = "pillow" },
-    { name = "scipy" },
-]
-
-[package.optional-dependencies]
-benchmark = [
-    { name = "huggingface-hub" },
-    { name = "matplotlib" },
-    { name = "plotly" },
-    { name = "psutil" },
-    { name = "pyyaml" },
-    { name = "threadpoolctl" },
-]
-da3 = [
-    { name = "addict" },
-    { name = "depth-anything-3" },
-    { name = "numpy" },
-    { name = "opencv-python-headless" },
-]
-export = [
-    { name = "onnx" },
-    { name = "onnxruntime" },
-    { name = "torch" },
-]
-tracking = [
-    { name = "wandb" },
-]
-train = [
-    { name = "torch" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "pyrefly" },
-    { name = "pytest" },
-    { name = "ruff" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "addict", marker = "extra == 'da3'", specifier = ">=2.4.0" },
-    { name = "depth-anything-3", marker = "extra == 'da3'", git = "https://github.com/ByteDance-Seed/Depth-Anything-3?rev=3d835ec1a5802d64a8b8b15f817a1ab54809bfe4" },
-    { name = "huggingface-hub", marker = "extra == 'benchmark'", specifier = ">=0.34" },
-    { name = "matplotlib", marker = "extra == 'benchmark'", specifier = ">=3.9" },
-    { name = "numpy", specifier = ">=1.24,<3" },
-    { name = "numpy", marker = "extra == 'da3'", specifier = "<2" },
-    { name = "onnx", marker = "extra == 'export'", specifier = ">=1.16" },
-    { name = "onnxruntime", marker = "extra == 'export'", specifier = ">=1.18" },
-    { name = "opencv-python-headless", specifier = ">=4.8" },
-    { name = "opencv-python-headless", marker = "extra == 'da3'", specifier = "<4.12" },
-    { name = "pillow", specifier = ">=10" },
-    { name = "plotly", marker = "extra == 'benchmark'", specifier = ">=6" },
-    { name = "psutil", marker = "extra == 'benchmark'", specifier = ">=7.2" },
-    { name = "pyyaml", marker = "extra == 'benchmark'", specifier = ">=6" },
-    { name = "scipy", specifier = ">=1.10,<2" },
-    { name = "threadpoolctl", marker = "extra == 'benchmark'", specifier = ">=3.6" },
-    { name = "torch", marker = "extra == 'export'", specifier = ">=2.6" },
-    { name = "torch", marker = "extra == 'train'", specifier = ">=2.6" },
-    { name = "wandb", marker = "extra == 'tracking'", specifier = ">=0.30.0" },
-]
-provides-extras = ["train", "export", "da3", "benchmark", "tracking"]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "pyrefly", specifier = ">=1.3.1" },
-    { name = "pytest", specifier = ">=8" },
-    { name = "ruff", specifier = ">=0.9" },
-]
-
-[[package]]
 name = "annotated-doc"
 version = "0.0.5"
 source = { registry = "https://pypi.org/simple" }
@@ -2130,6 +2054,82 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/94/e7/b2c673351809dca68a0e064b6af791aa332cf192da575fd474ed7d6f16a2/six-1.17.0.tar.gz", hash = "sha256:ff70335d468e7eb6ec65b95b99d3a2836546063f63acc5171de367e834932a81", size = 34031, upload-time = "2024-12-04T17:35:28.174Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/b7/ce/149a00dd41f10bc29e5921b496af8b574d8413afcd5e30dfa0ed46c2cc5e/six-1.17.0-py2.py3-none-any.whl", hash = "sha256:4721f391ed90541fddacab5acf947aa0d3dc7d27b2e1e8eda2be8970586c3274", size = 11050, upload-time = "2024-12-04T17:35:26.475Z" },
+]
+
+[[package]]
+name = "slam-lab"
+version = "0.1.0"
+source = { editable = "." }
+dependencies = [
+    { name = "numpy" },
+    { name = "opencv-python-headless" },
+    { name = "pillow" },
+    { name = "scipy" },
+]
+
+[package.optional-dependencies]
+benchmark = [
+    { name = "huggingface-hub" },
+    { name = "matplotlib" },
+    { name = "plotly" },
+    { name = "psutil" },
+    { name = "pyyaml" },
+    { name = "threadpoolctl" },
+]
+da3 = [
+    { name = "addict" },
+    { name = "depth-anything-3" },
+    { name = "numpy" },
+    { name = "opencv-python-headless" },
+]
+export = [
+    { name = "onnx" },
+    { name = "onnxruntime" },
+    { name = "torch" },
+]
+tracking = [
+    { name = "wandb" },
+]
+train = [
+    { name = "torch" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "pyrefly" },
+    { name = "pytest" },
+    { name = "ruff" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "addict", marker = "extra == 'da3'", specifier = ">=2.4.0" },
+    { name = "depth-anything-3", marker = "extra == 'da3'", git = "https://github.com/ByteDance-Seed/Depth-Anything-3?rev=3d835ec1a5802d64a8b8b15f817a1ab54809bfe4" },
+    { name = "huggingface-hub", marker = "extra == 'benchmark'", specifier = ">=0.34" },
+    { name = "matplotlib", marker = "extra == 'benchmark'", specifier = ">=3.9" },
+    { name = "numpy", specifier = ">=1.24,<3" },
+    { name = "numpy", marker = "extra == 'da3'", specifier = "<2" },
+    { name = "onnx", marker = "extra == 'export'", specifier = ">=1.16" },
+    { name = "onnxruntime", marker = "extra == 'export'", specifier = ">=1.18" },
+    { name = "opencv-python-headless", specifier = ">=4.8" },
+    { name = "opencv-python-headless", marker = "extra == 'da3'", specifier = "<4.12" },
+    { name = "pillow", specifier = ">=10" },
+    { name = "plotly", marker = "extra == 'benchmark'", specifier = ">=6" },
+    { name = "psutil", marker = "extra == 'benchmark'", specifier = ">=7.2" },
+    { name = "pyyaml", marker = "extra == 'benchmark'", specifier = ">=6" },
+    { name = "scipy", specifier = ">=1.10,<2" },
+    { name = "threadpoolctl", marker = "extra == 'benchmark'", specifier = ">=3.6" },
+    { name = "torch", marker = "extra == 'export'", specifier = ">=2.6" },
+    { name = "torch", marker = "extra == 'train'", specifier = ">=2.6" },
+    { name = "wandb", marker = "extra == 'tracking'", specifier = ">=0.30.0" },
+]
+provides-extras = ["train", "export", "da3", "benchmark", "tracking"]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "pyrefly", specifier = ">=1.3.1" },
+    { name = "pytest", specifier = ">=8" },
+    { name = "ruff", specifier = ">=0.9" },
 ]
 
 [[package]]

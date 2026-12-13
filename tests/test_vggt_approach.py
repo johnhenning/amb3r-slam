@@ -3,7 +3,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from amber_slam.vggt_approach import parse_poses
+from slam_lab.vggt_approach import parse_poses
 
 
 def test_export_preserves_timestamps_and_coverage(tmp_path: Path) -> None:
@@ -26,10 +26,10 @@ def test_rejects_invalid_export(tmp_path: Path, bad_row: str) -> None:
 def test_headless_replay(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     import sys
 
-    from amber_slam.types import Frame
-    from amber_slam.vggt_approach import VggtReplayApproach
+    from slam_lab.types import Frame
+    from slam_lab.vggt_approach import VggtReplayApproach
 
-    monkeypatch.setattr("amber_slam.vggt_approach.verify_checkout", lambda *_: None)
+    monkeypatch.setattr("slam_lab.vggt_approach.verify_checkout", lambda *_: None)
     (tmp_path / "vggt_slam").mkdir()
     (tmp_path / "vggt_slam/solver.py").write_text("class Solver: pass\n")
     (tmp_path / "main.py").write_text("""
@@ -60,7 +60,7 @@ def test_child_failure(tmp_path: Path) -> None:
     import subprocess
     import sys
 
-    from amber_slam.external import run_child
+    from slam_lab.external import run_child
 
     with pytest.raises(subprocess.TimeoutExpired):
         run_child(
@@ -86,8 +86,8 @@ def test_pinned_projective_export(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
 
     from scipy.spatial.transform import Rotation
 
-    from amber_slam.external import verify_checkout
-    from amber_slam.vggt_approach import UPSTREAM_REVISION
+    from slam_lab.external import verify_checkout
+    from slam_lab.vggt_approach import UPSTREAM_REVISION
 
     if "VGGT_CHECKOUT" not in os.environ:
         pytest.skip("Set VGGT_CHECKOUT for pinned exporter test")
@@ -119,10 +119,10 @@ def test_pinned_projective_export(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
 def test_vggt_cpu_guards(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     import sys
 
-    from amber_slam._vggt_cpu import solver_namespace
-    from amber_slam.vggt_approach import create
+    from slam_lab._vggt_cpu import solver_namespace
+    from slam_lab.vggt_approach import create
 
-    monkeypatch.setattr("amber_slam.vggt_approach.verify_checkout", lambda *_: None)
+    monkeypatch.setattr("slam_lab.vggt_approach.verify_checkout", lambda *_: None)
     model = tmp_path / "model"
     model.write_bytes(b"wrong model")
     config = dict(

@@ -3,7 +3,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from amber_slam.mast3r_fusion import parse_updates
+from slam_lab.mast3r_fusion import parse_updates
 
 
 def test_revisions_and_frame_ids(tmp_path: Path) -> None:
@@ -27,10 +27,10 @@ def test_revisions_and_frame_ids(tmp_path: Path) -> None:
 def test_staged_cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     import sys
 
-    from amber_slam.mast3r_fusion import Mast3rFusion
-    from amber_slam.sensors import RGB, Calibration, Imu, Packet
+    from slam_lab.mast3r_fusion import Mast3rFusion
+    from slam_lab.sensors import RGB, Calibration, Imu, Packet
 
-    monkeypatch.setattr("amber_slam.mast3r_fusion.verify_checkout", lambda *_: None)
+    monkeypatch.setattr("slam_lab.mast3r_fusion.verify_checkout", lambda *_: None)
     (tmp_path / "config").mkdir()
     (tmp_path / "checkpoints").mkdir()
     (tmp_path / "config/base_euroc.yaml").write_text("dataset:\n  subsample: 2\n")

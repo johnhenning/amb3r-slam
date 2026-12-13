@@ -8,9 +8,9 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from amber_slam.backend import SlamConfig
-from amber_slam.runtime import SlamSystem
-from amber_slam.types import Frame, Reconstruction
+from slam_lab.backend import SlamConfig
+from slam_lab.runtime import SlamSystem
+from slam_lab.types import Frame, Reconstruction
 
 
 class OracleModel:

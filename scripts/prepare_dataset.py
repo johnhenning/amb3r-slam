@@ -5,7 +5,7 @@ import json
 
 import numpy as np
 
-from amber_slam.datasets import prepare_kitti, prepare_tum
+from slam_lab.datasets import prepare_kitti, prepare_tum
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("format", choices=["tum", "kitti"])

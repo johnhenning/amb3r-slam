@@ -3,9 +3,9 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from amber_slam.association import association_scores, landmark_scores
-from amber_slam.lidar_replay import deskew, read_body_trajectory
-from amber_slam.sensors import Calibration, Lidar
+from slam_lab.association import association_scores, landmark_scores
+from slam_lab.lidar_replay import deskew, read_body_trajectory
+from slam_lab.sensors import Calibration, Lidar
 
 
 def test_lidar_exports(tmp_path: Path) -> None:

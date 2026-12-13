@@ -12,9 +12,9 @@ import numpy as np
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
-from amber_slam.benchmark import trajectory_diagnostics
-from amber_slam.evaluation import evaluate, read_tum
-from amber_slam.experiment_tracking import resource_history
+from slam_lab.benchmark import trajectory_diagnostics
+from slam_lab.evaluation import evaluate, read_tum
+from slam_lab.experiment_tracking import resource_history
 
 
 def report(root: Path, output: Path) -> None:

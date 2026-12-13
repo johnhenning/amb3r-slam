@@ -13,8 +13,8 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-from amber_slam.contracts import JsonObject
-from amber_slam.evaluation import associate, evaluate, read_tum
+from slam_lab.contracts import JsonObject
+from slam_lab.evaluation import associate, evaluate, read_tum
 
 
 def validate(path: Path, result: JsonObject) -> JsonObject:

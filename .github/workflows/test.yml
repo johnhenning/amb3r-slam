@@ -19,8 +19,8 @@ jobs:
       - run: uv run --no-sync ruff format --check .
       - run: uv run --no-sync pyrefly check
       - run: uv run --no-sync pytest -q
-      - run: uv run --no-sync amber synthetic data/synthetic --frames 16 --size 32
-      - run: uv run --no-sync amber train configs/smoke_train.json
-      - run: uv run --no-sync amber export runs/smoke_training/last.pt runs/smoke_training/model.onnx
+      - run: uv run --no-sync slam-lab synthetic data/synthetic --frames 16 --size 32
+      - run: uv run --no-sync slam-lab train configs/smoke_train.json
+      - run: uv run --no-sync slam-lab export runs/smoke_training/last.pt runs/smoke_training/model.onnx
         env:
           OMP_NUM_THREADS: '2'

@@ -5,8 +5,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from amber_slam.fast_lamaa import FastLamaa
-from amber_slam.sensors import Calibration, Imu, Lidar, Packet
+from slam_lab.fast_lamaa import FastLamaa
+from slam_lab.sensors import Calibration, Imu, Lidar, Packet
 
 
 def rig() -> dict[str, Calibration]:
@@ -17,7 +17,7 @@ def rig() -> dict[str, Calibration]:
 
 
 def test_ring_contract(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("amber_slam.fast_lamaa.verify_checkout", lambda *_: None)
+    monkeypatch.setattr("slam_lab.fast_lamaa.verify_checkout", lambda *_: None)
     method = FastLamaa(tmp_path / "replay", rig(), tmp_path, Path(sys.executable))
     for rings in (None, np.array([0, 1, -1])):
         with pytest.raises(ValueError):

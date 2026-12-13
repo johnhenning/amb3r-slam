@@ -1,6 +1,6 @@
 # Comparing SLAM approaches
 
-`amber_slam.experiments.run_experiment` is an additive, method-neutral Python API.
+`slam_lab.experiments.run_experiment` is an additive, method-neutral Python API.
 The existing AMB3R benchmark and its detailed stage/correction traces are unchanged.
 Use this API for monocular RGB, TUM timestamps and Sim(3) evaluation. For asynchronous calibrated observations use run_sensors below. Both support in-process and offline subprocess execution.
 
@@ -13,8 +13,8 @@ This is an API contract, not a sandbox against a malicious implementation.
 
 ```python
 from pathlib import Path
-from amber_slam.approaches import AmberApproach
-from amber_slam.experiments import run_experiment
+from slam_lab.approaches import AmberApproach
+from slam_lab.experiments import run_experiment
 
 # Preload frontend/backend models and config as in benchmark_tum.py.
 run_experiment(
@@ -39,7 +39,7 @@ your own installed module. It can preload model weights and construct an
 `AmberApproach`, or return another implementation of the interface. Then run:
 
 ```bash
-python -m amber_slam.experiment_cli \
+python -m slam_lab.experiment_cli \
   --factory my_adapters:create --approach my-method --revision IMMUTABLE_SHA \
   --config method.json --environment machine.json \
   --data data/tum/rgbd_dataset_freiburg1_room --output reports/trial-001

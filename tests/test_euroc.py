@@ -4,9 +4,9 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from amber_slam.euroc import Euroc
-from amber_slam.openvins import OpenVins
-from amber_slam.sensor_experiment import run_sensors
+from slam_lab.euroc import Euroc
+from slam_lab.openvins import OpenVins
+from slam_lab.sensor_experiment import run_sensors
 
 
 def test_euroc_reference_and_sync(tmp_path: Path) -> None:

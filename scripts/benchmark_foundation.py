@@ -7,10 +7,10 @@ from pathlib import Path
 
 import cv2
 
-from amber_slam.benchmark import sha256_file
-from amber_slam.euroc import Euroc
-from amber_slam.foundation_vio import FoundationVIO
-from amber_slam.sensor_experiment import run_sensors
+from slam_lab.benchmark import sha256_file
+from slam_lab.euroc import Euroc
+from slam_lab.foundation_vio import FoundationVIO
+from slam_lab.sensor_experiment import run_sensors
 
 
 def main() -> None:
@@ -72,7 +72,7 @@ def main() -> None:
                 for p in [
                     Path(__file__),
                     args.checkout / "pixi.lock",
-                    *(Path(__file__).resolve().parents[1] / "src/amber_slam").glob("*.py"),
+                    *(Path(__file__).resolve().parents[1] / "src/slam_lab").glob("*.py"),
                 ]
             },
         },

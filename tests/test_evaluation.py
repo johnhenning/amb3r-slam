@@ -3,13 +3,13 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from amber_slam.evaluation import (
+from slam_lab.evaluation import (
     align_trajectory,
     associate,
     error_auc,
     relative_pose_errors,
 )
-from amber_slam.geometry import Sim3
+from slam_lab.geometry import Sim3
 
 
 def test_one_to_one_timestamp_matching() -> None:

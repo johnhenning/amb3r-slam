@@ -3,8 +3,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from amber_slam.davis import Davis
-from amber_slam.sensors import Events, Imu, Kind, replay
+from slam_lab.davis import Davis
+from slam_lab.sensors import Events, Imu, Kind, replay
 
 
 def data(path: Path, events: str) -> Davis:

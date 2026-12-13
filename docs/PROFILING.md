@@ -1,7 +1,7 @@
 # Real-data profiling
 
 The profiling work is stacked on the concurrency PR. It adds measurement to the
-TUM benchmark runner; normal `amber run` and `SlamSystem` use have no profiler.
+TUM benchmark runner; normal `slam-lab run` and `SlamSystem` use have no profiler.
 
 ```bash
 uv sync --locked --extra da3 --extra benchmark

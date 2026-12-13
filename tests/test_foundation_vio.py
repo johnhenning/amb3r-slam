@@ -7,8 +7,8 @@ import numpy as np
 import pytest
 import yaml
 
-from amber_slam.foundation_vio import FoundationVIO
-from amber_slam.sensors import RGB, Calibration, Imu, Packet
+from slam_lab.foundation_vio import FoundationVIO
+from slam_lab.sensors import RGB, Calibration, Imu, Packet
 
 
 @pytest.mark.parametrize("upstream", [False, True])
@@ -26,7 +26,7 @@ def test_foundation_staging(
         (tmp_path / "configs/scarf.yaml").write_text(
             "sequence: {}\nmodel: {}\nloop_closure: {}\nimu: {}"
         )
-        monkeypatch.setattr("amber_slam.foundation_vio.verify_checkout", lambda *_: None)
+        monkeypatch.setattr("slam_lab.foundation_vio.verify_checkout", lambda *_: None)
     out = tmp_path / "trial"
     t = np.eye(4)
     t[0, 3] = 0.15
@@ -72,7 +72,7 @@ def test_foundation_staging(
             "".join(f"{s // 10**9}.{s % 10**9:09d} 0 0 0 0 0 0 1\n" for s in stamps)
         )
 
-    monkeypatch.setattr("amber_slam.foundation_vio.run_child", check)
+    monkeypatch.setattr("slam_lab.foundation_vio.run_child", check)
     traj = app.finish()
     np.testing.assert_array_equal(traj.timestamps, [s / 1e9 for s in stamps])
     np.testing.assert_allclose(traj.poses[:, 0, 3], 0.15)

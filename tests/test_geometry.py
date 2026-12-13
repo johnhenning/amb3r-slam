@@ -3,8 +3,8 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from amber_slam.geometry import Sim3, align_points, interpolate_poses, metric_scale
-from amber_slam.graph import Edge, PoseGraph
+from slam_lab.geometry import Sim3, align_points, interpolate_poses, metric_scale
+from slam_lab.graph import Edge, PoseGraph
 
 
 def test_sim3_round_trip_composition_and_action() -> None:
