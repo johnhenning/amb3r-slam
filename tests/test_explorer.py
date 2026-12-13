@@ -26,3 +26,21 @@ def test_export_archived_trajectories_and_reject_inconsistent_metrics(tmp_path: 
     failed = subprocess.run(command, capture_output=True, text=True)
     assert failed.returncode and "Saved ATE disagrees" in failed.stderr
     assert output.read_text() == data
+
+
+def test_robotics_export_validates_slack(tmp_path: Path) -> None:
+    import runpy
+
+    import numpy as np
+    import pytest
+
+    from slam_lab.benchmark import deadline_metrics
+
+    trace = runpy.run_path("scripts/export_robotics.py")["trace"]
+    path = tmp_path / "deadlines.csv"
+    stats = deadline_metrics(np.array([1.0, 1.25, 1.5]), np.array([0.03, 0.55, 0.61]), path)
+    stats["frames"] = 3
+    assert trace(path, stats) == {"budget": [250.0, 250.0], "delay": [30.0, 300.0, 110.0]}
+    stats["missed_deadlines"] = 0
+    with pytest.raises(ValueError, match="deadlines"):
+        trace(path, stats)

@@ -180,3 +180,27 @@ tracking. Neither replay kept up with the roughly 3 Hz sampled input.
 The L4 was released after retrieval. W&B remains offline. No paper
 reproduction. Next compare optimizer cost and per-frame deadline misses
 on paired replays. Then validate the VGGT CUDA retrieval chain.
+
+## Robotics timing · experimental
+
+[PR #36](https://github.com/johnhenning/slam-lab/pull/36) added --batched-graph.
+The scalar path remains the default. On Colab L4, commit
+`2a52615fc11583822e5ac2edafaa38a5a17aead6`, fresh processes ran batched
+xyz, batched desk, scalar desk, scalar xyz, batched xyz, batched desk.
+They shared a VM, isolated environment, CPU limits, pinned DA3, two-view
+warm-ups, stride ten, input hashes and settings except graph implementation.
+All estimates matched the reference. The one scalar run per route in this
+session is a descriptive baseline. The two batched trials bracket it.
+
+| Route | Source s | Scalar replay s | Batched replay s | Batched real-time factor | Corrected Sim(3) ATE m, scalar → batched |
+|---|---:|---:|---|---|---|
+| xyz | 26.34 | 67.75 | 16.37, 16.58 | 1.61, 1.59 | 0.1376 → 0.1344, 0.1344 |
+| desk | 20.34 | 28.35 | 10.80, 11.03 | 1.88, 1.84 | 0.1942 → 0.1970, 0.1863 |
+
+On xyz, graph optimization wall sums fell from 55.97 s to 4.41 and 4.34 s.
+The first optimized run still had 410 ms p95 push latency. Stages overlap.
+Treat the full trajectory as corrected offline and use the online pose
+deadline trace to assess responsiveness. The first batched xyz run's
+frontend reconstruction median alone was 75 ms. Test sparse inter-frame
+tracking and lower-frequency mapping separately before drawing conclusions
+about native-rate performance.
