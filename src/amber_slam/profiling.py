@@ -36,17 +36,19 @@ class ReplayProfiler:
     """100% CPU means one core; memory includes loaded model weights.
 
     RSS/USS peaks are sampled, not allocator high-water marks. Measures this
-    process and all its threads, not child processes. Stage wall times overlap;
+    process by default. Tree mode also samples descendants and counts waited child CPU. Stage wall times overlap;
     stage thread-CPU times exclude native worker threads. Sampling overhead is
     included. The context writes artifacts only after the timed replay ends.
     """
 
-    def __init__(self, directory: Path, interval_s: float = 0.2) -> None:
+    def __init__(self, directory: Path, interval_s: float = 0.2, *, tree: bool = False) -> None:
         if interval_s <= 0:
             raise ValueError("Sample interval must be positive")
         self.directory = directory
         self.interval_s = interval_s
         self.process = psutil.Process()
+        self.tree = tree
+        self.inaccessible = 0
         self.stop = threading.Event()
         self.thread = threading.Thread(target=self._run, name="amber-profiler", daemon=True)
         self.samples: list[JsonObject] = []
@@ -80,13 +82,34 @@ class ReplayProfiler:
     def _sample(self) -> None:
         memory = self.process.memory_full_info()
         cpu = self.process.cpu_times()
+        rss, uss, threads = int(memory.rss), int(memory.uss), self.process.num_threads()
+        total = float(cpu.user + cpu.system)
+        children = 0
+        if self.tree:
+            total += cpu.children_user + cpu.children_system
+            for process in self.process.children(recursive=True):
+                try:
+                    info = process.memory_full_info()
+                    times = process.cpu_times()
+                    count = process.num_threads()
+                except psutil.NoSuchProcess:
+                    continue
+                except psutil.AccessDenied:
+                    self.inaccessible += 1
+                    continue
+                rss += int(info.rss)
+                uss += int(info.uss)
+                threads += count
+                total += times.user + times.system + times.children_user + times.children_system
+                children += 1
         self.samples.append(
             {
                 "elapsed_s": time.perf_counter() - self.started,
-                "cpu_time_s": float(cpu.user + cpu.system),
-                "rss_bytes": int(memory.rss),
-                "uss_bytes": int(memory.uss),
-                "threads": self.process.num_threads(),
+                "cpu_time_s": total,
+                "rss_bytes": rss,
+                "uss_bytes": uss,
+                "threads": threads,
+                **({"descendants": children} if self.tree else {}),
             }
         )
 
@@ -99,6 +122,7 @@ class ReplayProfiler:
 
     def __enter__(self) -> ReplayProfiler:
         self.directory.mkdir(parents=True, exist_ok=True)
+        self.child_start = resource.getrusage(resource.RUSAGE_CHILDREN)
         self.usage_start = resource.getrusage(resource.RUSAGE_SELF)
         self.io_start = self.process.io_counters()
         self.cgroup_start = _cpu_stat()
@@ -115,6 +139,7 @@ class ReplayProfiler:
     ) -> None:
         try:
             elapsed = time.perf_counter() - self.started
+            waited = resource.getrusage(resource.RUSAGE_CHILDREN)
             usage = resource.getrusage(resource.RUSAGE_SELF)
             io = self.process.io_counters()
             cgroup = _cpu_stat()
@@ -129,6 +154,9 @@ class ReplayProfiler:
         cpu = (
             usage.ru_utime + usage.ru_stime - self.usage_start.ru_utime - self.usage_start.ru_stime
         )
+        child_user = waited.ru_utime - self.child_start.ru_utime if self.tree else 0.0
+        child_system = waited.ru_stime - self.child_start.ru_stime if self.tree else 0.0
+        cpu += child_user + child_system
         dt = np.diff([s["elapsed_s"] for s in self.samples])
         utilization = 100 * np.diff([s["cpu_time_s"] for s in self.samples]) / dt
         stages = {}
@@ -145,8 +173,8 @@ class ReplayProfiler:
             "scope": "Replay including tracking, mapping, graph, I/O and final drain; excludes model loading and report generation",
             "elapsed_s": elapsed,
             "cpu_total_s": cpu,
-            "cpu_user_s": usage.ru_utime - self.usage_start.ru_utime,
-            "cpu_system_s": usage.ru_stime - self.usage_start.ru_stime,
+            "cpu_user_s": child_user + usage.ru_utime - self.usage_start.ru_utime,
+            "cpu_system_s": child_system + usage.ru_stime - self.usage_start.ru_stime,
             "cpu_percent_mean": 100 * cpu / elapsed,
             "cpu_percent_p95_sampled": float(np.percentile(utilization, 95)),
             "cpu_percent_peak_sampled": float(utilization.max()),
@@ -175,6 +203,17 @@ class ReplayProfiler:
             "stages": stages,
             "stage_semantics": "Stage times overlap; caller thread CPU excludes native worker CPU",
         }
+        if self.tree:
+            self.summary.update(
+                {
+                    "scope": "Replay process and waited child CPU, sampled tree RSS/USS and threads, parent-only faults, I/O and context switches. Includes child startup and loading.",
+                    "resource_scope": "process-tree",
+                    "child_cpu_s": child_user + child_system,
+                    "descendants_peak_sampled": max(s["descendants"] for s in self.samples),
+                    "inaccessible_samples": self.inaccessible,
+                    "gpu_memory_measured": False,
+                }
+            )
         (self.directory / "summary.json").write_text(json.dumps(self.summary, indent=2) + "\n")
         (self.directory / "stages.json").write_text(json.dumps(self.events, indent=2) + "\n")
         with (self.directory / "samples.csv").open("w", newline="") as stream:

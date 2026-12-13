@@ -74,7 +74,7 @@ def run_experiment(
     """Run one isolated experiment directory using the existing TUM evaluator.
 
     Scope: RGB decode + push + final drain. Construction, evaluation, plotting,
-    and upload excluded. CPU/RAM profiling covers this process, not subprocesses.
+    and upload excluded. Offline adapters include subprocess startup and loading.
     Sim(3) evaluation is explicitly restricted to this monocular RGB protocol.
     """
     if not approach.strip() or not revision.strip():
@@ -98,10 +98,16 @@ def run_experiment(
     )
     manifest = [(t, p.relative_to(directory).as_posix(), sha256_file(p)) for t, p in samples]
     (output / "inputs.json").write_text(json.dumps(manifest, indent=2))
+    setup = time.perf_counter()
     method = factory(output / "runtime")
+    setup_s = time.perf_counter() - setup
     latencies = []
     try:
-        with ReplayProfiler(output / "profile"):
+        execution = getattr(method, "execution_mode", config.get("execution_mode", "unspecified"))
+        offline = execution == "offline-subprocess"
+        if getattr(method, "revision", revision) != revision:
+            raise ValueError("Adapter revision mismatch")
+        with ReplayProfiler(output / "profile", tree=offline):
             started = time.perf_counter()
             for index, (timestamp, path) in enumerate(samples):
                 with Image.open(path) as image:
@@ -109,7 +115,9 @@ def run_experiment(
                 tick = time.perf_counter()
                 method.push(frame)
                 latencies.append(1000 * (time.perf_counter() - tick))
+            drain = time.perf_counter()
             trajectory = method.finish()
+            drain_s = time.perf_counter() - drain
             elapsed = time.perf_counter() - started
     except BaseException as error:
         try:
@@ -151,11 +159,19 @@ def run_experiment(
         "config": config,
         "metrics": {"final": metrics},
         "statistics": {
-            "execution_mode": config.get("execution_mode", "unspecified"),
+            "execution_mode": execution,
+            "factory_setup_s": setup_s,
+            "finish_s": drain_s,
+            "push_latency_ms": {f"p{q}": float(np.percentile(latencies, q)) for q in (50, 95, 99)},
+            "missing_poses": len(samples) - len(trajectory.timestamps),
+            "diagnostics": getattr(method, "diagnostics", {}),
             "replay_elapsed_s": elapsed,
             "end_to_end_fps": len(samples) / elapsed,
         },
-        "measurement_scope": "in-process RGB decode, push and finish; setup excluded",
+        "latency_kind": "spooling" if offline else "push",
+        "measurement_scope": "offline RGB decode, spooling, child startup, loading and finish"
+        if offline
+        else "in-process RGB decode, push and finish; setup excluded",
     }
     (output / "results.json").write_text(json.dumps(result, indent=2, allow_nan=False))
     return result
