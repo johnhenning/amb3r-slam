@@ -102,3 +102,18 @@ required. Import after replay. A matching finished run is reused based on the
 SHA-256 digest of results, profile summary and environment. Resource history
 uses sample index as step and records elapsed time. Board telemetry describes
 the entire device. Retain the original reports as the primary record.
+
+## Private benchmark explorer snapshot
+
+The private Sites viewer reads a static data.js generated from trusted TUM
+reports. To refresh its data, run
+`uv run --no-sync python scripts/export_explorer.py reports/data.js`
+with a fresh destination, then copy that file to the private Site's dist
+directory and deploy the revision. Keep generated data outside Git.
+The script reads completed trial folders under reports/l4-xyz-full,
+l4-desk-full, l4-xyz-8 and l4-xyz-24, plus the archived tum_cpu_2026-09-25
+report. Use --root for a different reports directory. The viewer expects
+the L4 Small/Small protocol at stride ten and resolution 168. The exporter
+recomputes both alignments, checks stored ATE and associates each error
+with the sampled frame. No credentials, model files, images or raw command
+lines are needed. Review source reports before publishing any new snapshot.
