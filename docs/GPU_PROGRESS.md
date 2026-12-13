@@ -1,11 +1,12 @@
 # GPU handoff · 2026-12-13
 
-The Mac mini is the controller. Colab CLI 0.8.0 supports named L4/T4 sessions,
-noninteractive SSH commands and named stop. A public Ed25519 key exists.
-Google OAuth retrieval failed with Keychain -25308, ADC was absent and the L4
-creation attempt aborted before provisioning. No remote hardware, compute-unit
-balance, CUDA results or GPU performance numbers have been verified. A T4
-request would hit the same sign-in requirement. Never put tokens in reports.
+The Mac mini controls Colab CLI 0.8.1. Keychain OAuth returned -25308.
+Google Cloud Application Default Credentials (ADC) subsequently worked for
+session discovery, quota, L4 provisioning and SSH. Use --adc on the controller
+for this account, including recovery. The default remains Colab OAuth.
+An L4 CUDA tensor probe passed with 23,659,151,360 bytes of device memory,
+driver 580.82.07, CUDA 13.0 and PyTorch 2.14.0+cu130. No CLI credentials
+or keychain changes are needed while ADC is valid.
 
 ## Ledger
 
@@ -17,14 +18,25 @@ request would hit the same sign-in requirement. Never put tokens in reports.
   Plotly. Linux CI passed. Telemetry fixtures are unit checks.
 - The stack/gpu-runner branch adds the controller. Local shell tests cover
   disconnect after launch, failure logs, resume and teardown. Live SSH and
-  GPU integration, benchmarking and independent reproduction remain open.
+  CUDA tensor execution passed. Independent reproduction remains open.
 - Fixture gaps include extracted TUM, archived reports, OpenVINS, EuRoC,
   2Fast-2Lamaa, the VGGT exporter and FoundationVIO loader. See
   [verification](VERIFICATION.md) for historical CPU evidence only.
 
 ## First live run
 
-From an unlocked Mac terminal check `colab sessions` and `colab usage`.
+Check `colab --auth=adc sessions` and `colab --auth=adc usage`.
+If ADC is missing, use the account owner’s Google consent flow in Terminal.
+
+~~~sh
+gcloud auth application-default login --scopes=openid,https://www.googleapis.com/auth/cloud-platform,https://www.googleapis.com/auth/userinfo.email,https://www.googleapis.com/auth/colaboratory
+~~~
+
+Keep credentials outside the repository and out of trial logs. The Colab
+SSH bridge permits one active connection. To read progress during a trial
+use `colab --auth=adc download -s NAME /content/.slam-lab/ID/artifacts/trial.log reports/progress.log`.
+Get NAME and ID from the session and token fields in pending.json.
+
 Use Python 3.12 and uv. Run from the checked-out controller branch. Only
 use trusted commits already pushed to GitHub. Remote Git reads public source
 without forwarding Mac credentials. Use a new local group for each plan.
@@ -32,7 +44,7 @@ without forwarding Mac credentials. Use a new local group for each plan.
 ~~~sh
 uv sync --locked --extra benchmark
 rev=$(git rev-parse HEAD)
-uv run --no-sync python -m slam_lab.remote --commit "$rev" --output reports/l4-xyz-8
+uv run --no-sync python -m slam_lab.remote --adc --commit "$rev" --output reports/l4-xyz-8
 ~~~
 
 The default is an L4 and eight sampled xyz frames. If unavailable after
@@ -61,8 +73,8 @@ before stop. If transfer retries are exhausted, pending.json identifies the
 remaining session. Immediately rerun the same command with --recover once the
 worker finishes. Recovery fetches without relaunching and stops the session.
 If the VM has vanished, archive the plan and start a new group. If recovery
-is impossible, check `colab sessions` and promptly release the named runtime
-with `colab stop -s NAME`. A hard controller crash can also require manual
+is impossible, check `colab --auth=adc sessions` and promptly release the named runtime
+with `colab --auth=adc stop -s NAME`. A hard controller crash can also require manual
 cleanup. No remote data survives release.
 
 ## Upstream and next gates
@@ -123,3 +135,15 @@ The pinned FoundationVIO scarf.yaml selects
 (CC BY-NC 4.0), reported model.safetensors SHA-256
 `8ebe871a022ed58d2fc8fdfb2ebdb31d57b60fe39611c849095851a7b7c6020c`.
 These are registry metadata checks only. Neither model was downloaded.
+
+## First live smoke · Colab CLI 0.8.1
+
+The Mac used --adc throughout the session. The L4 started with 236 GiB
+available on the working filesystem. On remote commit
+`d96e7ca6dc8b45a267162c28074174b9744f1f85`, the CUDA matrix check,
+both synthetic DA3 warm-ups and eight sampled TUM xyz frames completed.
+All eight estimates matched. One submap and zero graph edges give no
+loop-closure evidence. Local raw results are in reports/l4-xyz-8/trial-001.
+The SSH archive arrived before confirmed teardown. The Plotly recheck,
+offline W&B export and local MLflow import succeeded. No hosted upload.
+The first probe and this short motion segment are integration checks only.
