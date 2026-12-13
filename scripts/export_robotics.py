@@ -66,7 +66,7 @@ def read(path: Path, group: str, root: Path) -> JsonObject:
         or ref["groundtruth_sha256"] != r["groundtruth_sha256"]
     ):
         raise ValueError("Different reference, checkpoint or graph protocol")
-    if group in ("matched", "overlap"):
+    if group in ("matched", "rigid"):
         if (
             r["sampling_stride"] != 1
             or seq != "rgbd_dataset_freiburg1_xyz"
@@ -106,7 +106,7 @@ def read(path: Path, group: str, root: Path) -> JsonObject:
         commit=(parent.parents[1] / "commit").read_text().strip(),
         inputs=r["input_manifest_sha256"],
     )
-    if group in ("matched", "overlap"):
+    if group in ("matched", "rigid"):
         entry.update(
             native="keyframes" in s,
             trt=env.get("tensorrt"),
@@ -136,9 +136,11 @@ def validate_groups(rows: list[JsonObject]) -> None:
     for size in {r["frames"] for r in rows}:
         cohort = [r for r in rows if r["frames"] == size and "delay" not in r]
         if {r["native"] for r in cohort} != {True, False} or len(
-            {r["inputs"] for r in rows if r["frames"] == size}
+            {(r["inputs"], r["commit"]) for r in rows if r["frames"] == size}
         ) != 1:
-            raise ValueError("Require identical inputs and a dense control per hybrid cohort")
+            raise ValueError(
+                "Require identical inputs, one revision and a dense control per hybrid cohort"
+            )
 
 
 def export(root: Path, output: Path, hybrid: bool = False) -> None:
@@ -154,7 +156,7 @@ def export(root: Path, output: Path, hybrid: bool = False) -> None:
         raise ValueError("Require matching paced and unpaced native inputs")
     if hybrid:
         extra = []
-        for group in ("matched", "overlap"):
+        for group in ("matched", "rigid"):
             bundle = root / f"l4-{group}" / "bundle"
             if (bundle / "done").read_text().strip() != "0":
                 raise ValueError(f"Failed {group} bundle")
@@ -162,6 +164,9 @@ def export(root: Path, output: Path, hybrid: bool = False) -> None:
                 read(p, group, root)
                 for p in sorted((bundle / "artifacts").glob("*/*/results.json"))
             ]
+            # The initial dense full-route run failed. Use only the matched
+            # 80-frame control there, then compare full runs after the fix.
+            runs = [r for r in runs if (r["frames"] == 80) == (group == "matched")]
             if not runs:
                 raise ValueError("Empty hybrid bundle")
             extra.extend(runs)
