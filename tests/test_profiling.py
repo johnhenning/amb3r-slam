@@ -25,3 +25,23 @@ def test_profile_preserves_exception_and_joins(tmp_path: Path) -> None:
             raise ValueError("application")
     assert not profile.thread.is_alive()
     assert not (tmp_path / "summary.json").exists()
+
+
+def test_waited_cpu_and_sampled_descendants(tmp_path: Path) -> None:
+    import subprocess
+    import sys
+
+    profile = ReplayProfiler(tmp_path, interval_s=0.01, tree=True)
+    with profile:
+        subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                "import time; x=bytearray(8000000); sum(range(1000000)); time.sleep(0.3)",
+            ],
+            check=True,
+        )
+    assert 0 < profile.summary["child_cpu_s"] <= profile.summary["cpu_total_s"]
+    assert profile.summary["descendants_peak_sampled"] >= 1
+    assert profile.summary["rss_peak_bytes_sampled"] > profile.samples[0]["rss_bytes"]
+    assert profile.samples[-1]["descendants"] == 0
