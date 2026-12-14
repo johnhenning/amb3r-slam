@@ -1,6 +1,8 @@
 """Optional TensorRT 10 execution of DA3-Small DINO MLPs on CUDA."""
 
+import hashlib
 from importlib import import_module
+from pathlib import Path
 from types import ModuleType
 from typing import Any
 
@@ -12,15 +14,15 @@ WIDTH = 384
 MAX_ROWS = 32768
 
 
-def build_engine(trt: ModuleType, logger: object) -> object:
+def build_engine(trt: ModuleType, logger: object, *, tune: bool = False) -> bytes:
     """One plan with per-block weight inputs, avoiding twelve separate builds."""
     builder = trt.Builder(logger)
     net = builder.create_network(1 << int(trt.NetworkDefinitionCreationFlag.STRONGLY_TYPED))
     config = builder.create_builder_config()
-    config.builder_optimization_level = 2
+    config.builder_optimization_level = 5 if tune else 2
     profile = builder.create_optimization_profile()
     x = net.add_input("x", trt.float16, (-1, WIDTH))
-    profile.set_shape("x", (1, WIDTH), (432, WIDTH), (MAX_ROWS, WIDTH))
+    profile.set_shape("x", (1, WIDTH), (436 if tune else 432, WIDTH), (MAX_ROWS, WIDTH))
     config.add_optimization_profile(profile)
 
     def linear(a: object, name: str, n: int, m: int) -> object:
@@ -55,7 +57,7 @@ def build_engine(trt: ModuleType, logger: object) -> object:
     plan = builder.build_serialized_network(net, config)
     if plan is None:
         raise RuntimeError("TensorRT MLP build failed")
-    return plan
+    return bytes(plan)
 
 
 class Executor:
@@ -65,6 +67,8 @@ class Executor:
         self.logger = logger
         self.runtime = trt.Runtime(logger)
         self.engine = self.runtime.deserialize_cuda_engine(plan)
+        if self.engine is None:
+            raise RuntimeError("Failed to load TensorRT engine on this device")
         self.context = self.engine.create_execution_context()
         self.stream = torch.cuda.Stream()
         self.calls = 0
@@ -205,12 +209,35 @@ def graph_stats(model: nn.Module) -> dict[str, int]:
     }
 
 
+def read_trusted_engine(path: Path, digest: str) -> bytes:
+    """Call only for a trusted local engine with an independently recorded digest."""
+    data = path.read_bytes()
+    if not data or hashlib.sha256(data).hexdigest() != digest:
+        raise ValueError("TensorRT engine digest mismatch")
+    return data
+
+
 @torch.inference_mode()
-def install(models: list[Any]) -> dict[str, Any]:
+def install(
+    models: list[Any],
+    *,
+    tune: bool = False,
+    save: Path | None = None,
+    load: Path | None = None,
+    digest: str | None = None,
+) -> dict[str, Any]:
     """Check each candidate against its PyTorch module before replacing any."""
+    if (load is None) != (digest is None) or (load is not None and (tune or save is not None)):
+        raise ValueError("Provide either build options or a trusted engine with its SHA-256")
+    if save is not None and save.exists():
+        raise FileExistsError(save)
     trt = import_module("tensorrt")
     logger = trt.Logger(trt.Logger.ERROR)
-    plan = build_engine(trt, logger)
+    plan = (
+        build_engine(trt, logger, tune=tune)
+        if load is None
+        else read_trusted_engine(load, digest or "")
+    )
     replacements = []
     errors = []
     probe = torch.randn(2, 109, WIDTH, device="cuda")
@@ -232,10 +259,18 @@ def install(models: list[Any]) -> dict[str, Any]:
                 raise ValueError(f"MLP relative error {error}")
             errors.append(error)
             replacements.append((block, candidate))
+    if save is not None:
+        with save.open("xb") as file:
+            file.write(plan)
     for block, candidate in replacements:
         block.mlp = candidate
     return {
         "version": trt.__version__,
+        "engine_sha256": hashlib.sha256(plan).hexdigest(),
+        "engine_bytes": len(plan),
+        "engine_source": "trusted-local" if load else "built",
+        "builder_level": None if load else (5 if tune else 2),
+        "opt_rows": None if load else (436 if tune else 432),
         "precision": "FP16 inputs, FP32 accumulation and GELU",
         "blocks": len(replacements),
         "max_probe_relative_l2": max(errors),
