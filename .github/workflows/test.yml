@@ -16,7 +16,8 @@ jobs:
       - name: Install locked development and model dependencies
         run: uv sync --locked --all-extras
       - run: uv run --no-sync python -c "import sys; assert sys.version_info[:2] == (3, 14)"
-      - run: uv lock --project solvers/da3 --python 3.12 --check
+      - run: uv lock --project solvers/da3 --python 3.14 --check
+      - run: uv sync --project solvers/da3 --locked --all-extras --dry-run
       - run: uv run --no-sync ruff check .
       - run: uv run --no-sync ruff format --check .
       - run: uv run --no-sync pyrefly check

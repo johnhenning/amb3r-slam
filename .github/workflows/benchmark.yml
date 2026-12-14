@@ -20,6 +20,7 @@ jobs:
           python-version-file: 'solvers/da3/.python-version'
           enable-cache: true
       - run: uv sync --project solvers/da3 --locked --extra export
+      - run: uv run --project solvers/da3 --no-sync solvers/da3/run.py solvers/da3/smoke.py
       - name: Replay official TUM sequences with pinned DA3-Small weights
         run: >-
           uv run --project solvers/da3 --no-sync scripts/benchmark_tum.py --download
