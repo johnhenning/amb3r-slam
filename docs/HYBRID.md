@@ -133,16 +133,15 @@ For Python callers, pass a `Pipeline` as the `pipeline=` keyword of
 configurations built from one tracker. Each trial still gets its own
 worker, model instances, output directory and timing origin.
 
-```python
-from dataclasses import replace
-from pathlib import Path
+The [release example](../scripts/examples/releases.py) prints the two
+component sets without starting replay. The default compares immediate
+and Python release with the same dense tracker. Add `--tracker ./track.so`
+to compare Python and C++ release with one native flow tracker at interval
+16. That option needs a trusted compiled tracker and the optional
+`robotics_runtime` scheduler installed in the active project environment.
 
-from slam_lab.hybrid import NativeTracker
-from slam_lab.pipeline import PYTHON, Pipeline, flow, native_release
-
-tracker = NativeTracker(Path("track.so"))
-python_release = Pipeline(tracking=flow(tracker, 16), release=PYTHON)
-cpp_release = replace(python_release, release=native_release())
+```sh
+uv run --locked --extra benchmark python scripts/examples/releases.py
 ```
 
 To add a component, supply a named factory directly to the constructor.
@@ -168,20 +167,16 @@ before any trial. Use only reviewed setup code with pinned versions and
 no embedded credentials. The script hash and ordered trials are part of
 the resume manifest. The normal remote CLI remains available unchanged.
 
-```python
-from slam_lab import remote
+Preview the [comparison campaign](../scripts/examples/campaign.py)
+locally. It lists a 40-frame smoke trial and two full paced trials. The
+preview requires no credentials and allocates no runtime.
 
-
-def compare(commit: str, output: str) -> None:
-    campaign = remote.Campaign(
-        (
-            remote.Replay("smoke", "paced", 40),
-            remote.Replay("replay", "paced"),
-            remote.Replay("repeat", "paced"),
-        )
-    )
-    remote.main(
-        ["--commit", commit, "--full", "--output", output, "--adc"],
-        campaign=campaign,
-    )
+```sh
+uv run --locked --extra benchmark python scripts/examples/campaign.py
 ```
+
+To execute the campaign after reviewing the plan and compute costs, add
+`--launch --commit SHA --output DIRECTORY` with a trusted, pushed full
+commit SHA and a new output directory. This uses the configured Colab CLI
+and application default credentials to request an L4. The worker can
+download model weights and data. See [remote setup](GPU_PROGRESS.md).
