@@ -47,6 +47,7 @@ def export_local(directory: Path, store: Path) -> str:
     ).info.run_id
     try:
         for key, value in {
+            **{f"pipeline.{key}": value for key, value in data.get("pipeline", {}).items()},
             "sequence": data["sequence"],
             "device": environment.get("device"),
             "approach": data.get("approach", "amb3r-slam"),
