@@ -1,6 +1,9 @@
 """Cross-process tests with real optical flow and injected geometry."""
 
+import json
 import os
+import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -22,7 +25,7 @@ def sequence(root: Path) -> list[tuple[float, Path]]:
     samples = []
     for i in range(9):
         path = root / f"frame {i}.png"
-        assert cv2.imwrite(str(path), np.roll(image, 2 * i, axis=1))
+        assert cv2.imwrite(str(path), np.roll(image, (i % 3, 2 * i), axis=(0, 1)))
         samples.append((i / 30, path))
     return samples
 
@@ -82,7 +85,7 @@ def test_end_to_end(tmp_path: Path) -> None:
         p.rename(p.with_name(p.name.replace(" ", "_")))
     poses = np.repeat(np.eye(4)[None], len(samples), axis=0)
     poses[:, 0, 3] = np.arange(len(samples)) * -0.02
-    poses[:, 1, 3] = np.sin(np.arange(len(samples))) * 0.0001
+    poses[:, 1, 3] = -0.012 * (np.arange(len(samples)) % 3)
     write_tum(tmp_path / "groundtruth.txt", np.arange(len(samples)) / 30, poses)
     output = tmp_path / "output"
     result = run_dual_sequence(
@@ -97,3 +100,42 @@ def test_end_to_end(tmp_path: Path) -> None:
     assert result["metrics"]["online"]["matched_poses"] == len(samples)
     assert (output / "native.csv").exists()
     assert (output / "keys.tum").exists()
+
+
+@lane
+def test_rgbd_startup_and_causality(tmp_path: Path) -> None:
+    samples = sequence(tmp_path)
+    for _, p in samples:
+        p.rename(p.with_name(p.name.replace(" ", "_")))
+    (tmp_path / "rgb.txt").write_text(
+        "".join(f"{t:.9f} frame_{i}.png\n" for i, (t, _) in enumerate(samples))
+    )
+    assert cv2.imwrite(str(tmp_path / "depth.png"), np.full((240, 320), 15000, np.uint16))
+    (tmp_path / "depth.txt").write_text(
+        "".join(f"{t - 0.001:.9f} depth.png\n" for t, _ in samples[1:])
+    )
+    poses = np.repeat(np.eye(4)[None], len(samples), axis=0)
+    poses[:, 0, 3] = np.arange(len(samples)) * -0.02
+    poses[:, 1, 3] = -0.012 * (np.arange(len(samples)) % 3)
+    write_tum(tmp_path / "groundtruth.txt", np.arange(len(samples)) / 30, poses)
+    output = tmp_path / "output"
+    subprocess.run(
+        [
+            sys.executable,
+            "scripts/benchmark_rgbd_lane.py",
+            str(tmp_path),
+            str(output),
+            "--engine",
+            os.environ["SLAM_LANE"],
+            "--intrinsics",
+            "320",
+            "320",
+            "159.5",
+            "119.5",
+        ],
+        check=True,
+    )
+    data = json.loads((output / "rgbd.json").read_text())
+    assert data["startup_skipped"] == 1
+    assert data["max_depth_age_ms"] == pytest.approx(1.0)
+    assert data["statistics"]["frames"] == 8
