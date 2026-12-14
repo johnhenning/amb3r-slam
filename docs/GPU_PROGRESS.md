@@ -36,7 +36,7 @@ SSH bridge permits one active connection. To read progress during a trial
 use `colab --auth=adc download -s NAME /content/.slam-lab/ID/artifacts/trial.log reports/progress.log`.
 Get NAME and ID from the session and token fields in pending.json.
 
-Use Python 3.12 and uv. Run from the checked-out controller branch. Only
+Use Python 3.14 and uv for the controller. The remote DA3 worker uses the separate solver lock. Run from the checked-out controller branch. Only
 use trusted commits already pushed to GitHub. Remote Git reads public source
 without forwarding Mac credentials. Use a new local group for each plan.
 

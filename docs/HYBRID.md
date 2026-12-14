@@ -97,7 +97,7 @@ Use paced trials for deadlines and score every input, including recovery.
 
 ### Pipelined image ingress
 
-With the optional Python 3.12 `robotics_transport` native extension installed,
+With a `robotics_transport` native extension built for the DA3 solver interpreter,
 add `--rust-rgb` to a `--paced --native-schedule` run. The C++ scheduler
 releases each PNG for decoding on a producer thread. Decoded RGB bytes
 pass through an in-process two-slot Rust FIFO with backpressure, one additional

@@ -26,10 +26,10 @@ than assuming a previous conversation's status is still current.
 
 ## Setup and verification
 
-Use Python 3.12 and the committed `uv.lock`. From the repository root:
+Use Python 3.14 and the committed `uv.lock`. From the repository root:
 
 ```bash
-uv sync --locked --extra train --extra export --extra benchmark --extra tracking
+uv sync --locked --all-extras
 uv run --no-sync ruff check .
 uv run --no-sync ruff format --check .
 uv run --no-sync pyrefly check
@@ -37,7 +37,7 @@ uv run --no-sync pytest -q
 ```
 
 Formatting also covers Python examples in Markdown. For checkpoint-backed runs,
-install `--extra da3 --extra benchmark --extra tracking`. Do not upgrade the
+use the separate DA3 project in `solvers/da3` as described in README.md. Do not upgrade the
 lockfile or download datasets/checkpoints unless relevant to the task. Review
 dependency changes; keep model-specific dependencies optional.
 

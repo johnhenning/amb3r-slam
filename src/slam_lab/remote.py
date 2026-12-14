@@ -110,7 +110,7 @@ DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends li
 dpkg-query -W 'libopencv*' > "$out/opencv.txt"
 """
         setup += """sh native/build.sh "$PWD/track.so"
-SLAM_TRACKER="$PWD/track.so" .venv/bin/python -m pytest -q tests/test_hybrid.py
+SLAM_TRACKER="$PWD/track.so" solvers/da3/.venv/bin/python -m pytest -q tests/test_hybrid.py
 """
         cap += f" --native-tracker track.so --keyframe-interval {hybrid_interval}"
         if overlap_keys:
@@ -118,9 +118,9 @@ SLAM_TRACKER="$PWD/track.so" .venv/bin/python -m pytest -q tests/test_hybrid.py
     elif overlap_keys or install_opencv:
         raise ValueError("Select a hybrid interval first")
     if trt_mlp:
-        setup += """uv pip install --no-deps tensorrt-cu13==10.16.1.11 tensorrt-cu13-bindings==10.16.1.11 tensorrt-cu13-libs==10.16.1.11 --extra-index-url https://pypi.nvidia.com
-uv pip list --format json > "$out/packages-trt.json"
-SLAM_TRT=1 .venv/bin/python -m pytest -q tests/test_trt_mlp.py
+        setup += """uv pip install --python solvers/da3/.venv/bin/python --no-deps tensorrt-cu13==10.16.1.11 tensorrt-cu13-bindings==10.16.1.11 tensorrt-cu13-libs==10.16.1.11 --extra-index-url https://pypi.nvidia.com
+uv pip list --python solvers/da3/.venv/bin/python --format json > "$out/packages-trt.json"
+SLAM_TRT=1 solvers/da3/.venv/bin/python -m pytest -q tests/test_trt_mlp.py
 """
         cap += " --trt-mlp"
     bootstrap = f"""set -euo pipefail
@@ -139,7 +139,7 @@ git checkout -q --detach FETCH_HEAD
 git rev-parse HEAD > "$out/commit"
 test "$(cat "$out/commit")" = {commit}
 sha256sum uv.lock > "$out/lock.sha256"
-python3 -m pip install --disable-pip-version-check --target ../tools uv==0.12.17
+python3 -m pip install --disable-pip-version-check --target ../tools uv==0.13.6
 export PATH="$PWD/../tools/bin:$PATH"
 uv --version > "$out/uv.txt"
 """
@@ -149,7 +149,7 @@ uv --version > "$out/uv.txt"
         return bootstrap + (
             f'bash scripts/vggt_cuda.sh "$out" "$cache" {shlex.quote(sequence)} {vggt} {cap.strip()}\n'
         )
-    invocation = f""".venv/bin/python -u scripts/benchmark_tum.py --device cuda --warmup --download \\
+    invocation = f"""solvers/da3/.venv/bin/python -u scripts/benchmark_tum.py --device cuda --warmup --download \\
  --data "$cache/tum" --sequences {shlex.quote(sequence)} --revision {MODEL} {cap}"""
     # Older pending manifests identify the exact command text by SHA-256.
     commands = (
@@ -161,9 +161,11 @@ uv --version > "$out/uv.txt"
     )
     return (
         bootstrap
-        + f"""uv sync --locked --extra benchmark --extra da3 --extra gpu
-uv pip list --format json > "$out/packages.json"
-.venv/bin/python -u -c 'import torch
+        + f"""export PYTHONPATH="$PWD/src"
+sha256sum solvers/da3/uv.lock >> "$out/lock.sha256"
+uv sync --project solvers/da3 --locked --extra gpu
+uv pip list --python solvers/da3/.venv/bin/python --format json > "$out/packages.json"
+solvers/da3/.venv/bin/python -u -c 'import torch
 from slam_lab.gpu import cuda_monitor
 print(torch.__version__,torch.version.cuda)
 with cuda_monitor() as (hardware,sample):
@@ -222,6 +224,7 @@ def execute(ssh: list[str], token: str, script: str, target: Path, seconds: int)
         raise ValueError("Invalid attempt ID")
     directory = f".slam-lab/{token}"
     deadline = time.monotonic() + seconds + 120
+    retryable = (subprocess.SubprocessError, tarfile.TarError, EOFError)
     for attempt in range(4):
         try:
             subprocess.run(
@@ -238,7 +241,7 @@ def execute(ssh: list[str], token: str, script: str, target: Path, seconds: int)
                 stdin=subprocess.DEVNULL,
             )
             return transfer(ssh, directory, target)
-        except (subprocess.SubprocessError, tarfile.TarError, EOFError):
+        except retryable:
             if attempt == 3 or time.monotonic() >= deadline:
                 raise
             time.sleep(5 * (attempt + 1))

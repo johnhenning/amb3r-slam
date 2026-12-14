@@ -1,5 +1,20 @@
 # Verification report
 
+## Python 3.14 workspace migration
+
+The Python 3.14.10 macOS workspace passed its locked all-extras suite
+(158 passed, 28 skipped), synthetic training and ONNX export. The four
+synthetic export outputs agreed with PyTorch within 0.000004 maximum
+absolute error. This smoke test uses the exported input shape.
+
+One CPU replay each on Freiburg 1 xyz and desk produced 792 and 573
+poses with SE(3) ATE RMSE of 0.03639 m and 0.05536 m respectively.
+These match the earlier [RGB-D baseline](APPROACHES.md#classical-rgb-d-odometry)
+to the precision shown. This check covers the local sequences only.
+The independent DA3 lock resolved separately. No checkpoint, GPU or
+external solver result is implied by the workspace checks. Native OpenCV
+builds run in Linux CI because this Mac lacks the development headers.
+
 ## Multi-sensor validation, 2026-12-13
 
 These observations refer to [the stacked changes](METHOD_ROADMAP.md). None of these trials establishes independent reproduction of a paper. Each trial ran in a fresh process on Linux x86-64, Xeon Platinum 8573C. Wall times include input handling, child startup and drain. Some runs shared host resources. No speed ranking follows from them. The Python model runs used Python 3.12.16, NumPy 1.26.4, torch 2.14.0 CPU, torchvision 0.29.0, GTSAM 4.3a2 and Open3D CPU 0.20.0 in an externally provisioned environment. C++ bridges were compiled with g++ C++17 and explicit local include and library paths, Eigen and Ceres 2.2. OpenVINS also used OpenCV 4.10. The portable build scripts require development packages discoverable via pkg-config.
@@ -34,7 +49,7 @@ Date: 2026-09-25. CPU-only development environment; CUDA unavailable.
 
 ### September validation
 
-- Python remains **3.12** (tested interpreter 3.12.14); no 3.14 migration.
+- This archived run used Python 3.12.14.
 - All 160 Python functions have parameter and return annotations. Ruff `ANN`
   rules, lint and formatting checks pass. Pyrefly 1.3.1 reports zero errors in
   both the full DA3 environment and a clean fast-CI environment. Its 11 advisory
@@ -93,7 +108,7 @@ Date: 2026-09-25. CPU-only development environment; CUDA unavailable.
 Python 3.12; PyTorch 2.14.0; NumPy 2.3.5; SciPy 1.17.0;
 OpenCV headless 5.0.0.93; ONNX 1.23.0; ONNX Runtime 1.30.0;
 pytest 9.1.1; Ruff 0.16.9. This is a development snapshot, not a universal
-platform lock. DA3 declares NumPy<2 in its upstream package; use `uv sync --locked --extra da3 --extra train --extra export`
+platform lock. DA3 declares NumPy<2 in its upstream package; use `uv sync --project solvers/da3 --locked --extra export`
 in a clean environment for a supported integration install.
 The isolated development smoke used already-installed dependencies and is not
 proof of compatibility across other DA3 optional features.

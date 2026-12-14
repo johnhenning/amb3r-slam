@@ -4,11 +4,18 @@ from __future__ import annotations
 
 from collections import OrderedDict
 from pathlib import Path
+from typing import TypedDict
 
 import numpy as np
 
 from .contracts import Array, PathLike
 from .types import Frame
+
+
+class _OptionalArrays(TypedDict, total=False):
+    depth: Array
+    intrinsics: Array
+    lidar: Array
 
 
 class FrameStore:
@@ -20,13 +27,15 @@ class FrameStore:
         self.cache: OrderedDict[int, Frame] = OrderedDict()
 
     def put(self, frame: Frame) -> None:
-        data: dict[str, Array | float] = {"rgb": frame.rgb, "timestamp": frame.timestamp}
-        for key in ["depth", "intrinsics", "lidar"]:
-            value = getattr(frame, key)
-            if value is not None:
-                data[key] = value
+        data: _OptionalArrays = {}
+        if frame.depth is not None:
+            data["depth"] = frame.depth
+        if frame.intrinsics is not None:
+            data["intrinsics"] = frame.intrinsics
+        if frame.lidar is not None:
+            data["lidar"] = frame.lidar
         save = np.savez_compressed if self.compress else np.savez
-        save(self.path / f"{frame.index:08d}.npz", **data)
+        save(self.path / f"{frame.index:08d}.npz", rgb=frame.rgb, timestamp=frame.timestamp, **data)
         self._cache(frame)
 
     def _cache(self, frame: Frame) -> None:
