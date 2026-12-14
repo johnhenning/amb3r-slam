@@ -19,6 +19,7 @@ from slam_lab.benchmark import (
     environment_metadata,
     run_tum_sequence,
     sha256_file,
+    source_manifest,
     write_report,
 )
 from slam_lab.diagnostics.gpu import cuda_monitor
@@ -239,9 +240,7 @@ def run(stack: ExitStack) -> None:
         },
         resolution=args.resolution,
         command=sys.argv,
-        sources={
-            str(path): sha256_file(path) for path in sorted(Path("src/slam_lab").rglob("*.py"))
-        },
+        sources=source_manifest(Path(__file__).resolve().parents[1]),
     )
     if args.native_tracker:
         metadata["tracker_sha256"] = sha256_file(args.native_tracker)

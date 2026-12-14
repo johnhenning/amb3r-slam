@@ -8,7 +8,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from slam_lab.benchmark import sha256_file
+from slam_lab.benchmark import sha256_file, source_manifest
 from slam_lab.contracts import Array
 from slam_lab.evaluation import associate, read_tum
 from slam_lab.rgbd import RGBDOdometry
@@ -79,14 +79,11 @@ def main() -> None:
         },
         environment={
             "opencv": cv2.__version__,
-            "sources": {
-                p.name: sha256_file(p)
-                for p in [
-                    *sorted((root / "src/slam_lab").rglob("*.py")),
-                    root / "uv.lock",
-                    Path(__file__),
-                ]
-            },
+            "sources": source_manifest(
+                root,
+                root / "uv.lock",
+                Path(__file__),
+            ),
         },
     )
     poses, _ = read_tum(args.output / "trajectory.tum")

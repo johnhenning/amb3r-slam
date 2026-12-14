@@ -7,7 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
-from slam_lab.benchmark import sha256_file
+from slam_lab.benchmark import source_manifest
 from slam_lab.bridges.fast_lamaa import FastLamaa
 from slam_lab.sensor_experiment import run_sensors
 from slam_lab.sensors import Calibration, Imu, Lidar, Packet
@@ -73,16 +73,13 @@ def main() -> None:
         revision=FastLamaa.revision,
         config={"scans": SCANS, "scan_period_ns": PERIOD, "threads": 1, "synthetic": True},
         environment={
-            "sources": {
-                p.name: sha256_file(p)
-                for p in [
-                    Path(__file__),
-                    args.binary,
-                    root / "cpp/2fast/replay.cpp",
-                    root / "uv.lock",
-                    *(root / "src/slam_lab").rglob("*.py"),
-                ]
-            }
+            "sources": source_manifest(
+                root,
+                Path(__file__),
+                args.binary,
+                root / "cpp/2fast/replay.cpp",
+                root / "uv.lock",
+            )
         },
     )
     print(json.dumps(result, indent=2, allow_nan=False))

@@ -182,3 +182,21 @@ def test_paced_replay(tmp_path: Path, concurrent: bool, native: bool, rust: bool
     assert result["statistics"]["deadlines"] == 7
     assert result["statistics"]["realtime_factor"] <= 1
     assert result["statistics"]["missed_deadlines"] == np.count_nonzero(trace[:-1, 3] <= 0)
+
+
+def test_nested_source_manifest(tmp_path: Path) -> None:
+    from slam_lab.benchmark import source_manifest
+
+    root = tmp_path / "checkout"
+    src = root / "src/slam_lab"
+    (src / "mapping").mkdir(parents=True)
+    paths = [src / "__init__.py", src / "mapping/__init__.py", tmp_path / "solver"]
+    for i, path in enumerate(paths):
+        path.write_text(str(i))
+    assert source_manifest(root, paths[-1]) == {
+        "src/slam_lab/__init__.py": sha256_file(paths[0]),
+        "src/slam_lab/mapping/__init__.py": sha256_file(paths[1]),
+        "external/solver": sha256_file(paths[2]),
+    }
+    with pytest.raises(ValueError, match="Duplicate manifest"):
+        source_manifest(root, paths[-1], paths[-1])
