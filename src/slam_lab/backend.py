@@ -221,7 +221,7 @@ class HierarchicalBackend:
             selected = []
             for group in np.unique(ids // self.config.stride):
                 candidates = np.flatnonzero(ids // self.config.stride == group)
-                selected.append(int(max(candidates, key=lambda i: scores[i])))
+                selected.append(max(map(int, candidates), key=scores.__getitem__))
             # Endpoints prevent extrapolation; central reference reduces drift.
             selected = sorted(set(selected + [0, len(frames) // 2, len(frames) - 1]))
         reference = min(range(len(selected)), key=lambda i: abs(selected[i] - len(frames) // 2))

@@ -1,0 +1,29 @@
+# Legacy checkpoint runner only. Import the checked-out SLAM sources via PYTHONPATH.
+[project]
+name = "slam-da3-solver"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "addict>=2.4.0",
+    "depth-anything-3",
+    "numpy>=1.24,<2",
+    "scipy>=1.10,<2",
+    "Pillow>=10",
+    "opencv-python-headless>=4.8,<4.12",
+    "torch>=2.6",
+    "huggingface-hub>=0.34",
+    "matplotlib>=3.9",
+    "threadpoolctl>=3.6",
+    "psutil>=7.2",
+    "pyyaml>=6",
+    "plotly>=6",
+    "pytest>=8",
+]
+
+[project.optional-dependencies]
+gpu = ["nvidia-ml-py>=12"]
+tracking = ["wandb>=0.30.0"]
+export = ["onnx>=1.16", "onnxruntime>=1.18"]
+
+[tool.uv.sources]
+depth-anything-3 = { git = "https://github.com/ByteDance-Seed/Depth-Anything-3", rev = "3d835ec1a5802d64a8b8b15f817a1ab54809bfe4" }

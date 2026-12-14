@@ -1,9 +1,9 @@
 # Simulation and recording
 
-Two independent Python 3.12 packages live in the uv workspace.
+Two independent Python 3.14 packages live in the uv workspace.
 Install either from libs/robotics_sim or libs/robotics_viz in another project.
 Neither imports SLAM or the other package. The optional sim extra installs
-both here. The pinned PyArrow and Rerun versions work with NumPy 1.26.
+both here. The root lock selects NumPy 2, PyArrow 26 and Rerun 0.33.
 
 ```sh
 uv sync --locked --extra sim

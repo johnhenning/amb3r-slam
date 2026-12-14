@@ -1,6 +1,6 @@
 # EuRoC stereo visual-inertial replay
 
-Use Python 3.12 with the locked benchmark extra. Separately clone [OpenVINS](https://github.com/rpng/open_vins/tree/69488123ed9362dd44b6f28e7f4680abbff1442b) and check out that revision. Upstream is GPLv3. The optional standalone executable links OpenVINS and is built locally. No third-party source or binary is bundled. Use a clean checkout and a new build directory.
+Use Python 3.14 with the locked benchmark extra. Separately clone [OpenVINS](https://github.com/rpng/open_vins/tree/69488123ed9362dd44b6f28e7f4680abbff1442b) and check out that revision. Upstream is GPLv3. The optional standalone executable links OpenVINS and is built locally. No third-party source or binary is bundled. Use a clean checkout and a new build directory.
 
 On Linux install g++, pkg-config, Eigen3, OpenCV 4 development libraries, Ceres, glog, gflags and Boost system, filesystem, thread and date-time development packages. The bridge uses C++17, single-threaded OpenCV and synchronous initialization, without ROS, simulation, ground-truth initialization or ArUco. It uses the upstream euroc_mav configuration including online calibration. The adapter evaluates body estimates transformed with the fixed dataset camera extrinsics. It consumes an IMU endpoint past the corrected camera time when available. Its output is a sampled filter trajectory, without offline smoothing.
 

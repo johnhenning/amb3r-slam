@@ -46,7 +46,7 @@ The distribution and CLI are named `slam-lab`. Use `import slam_lab` in Python a
 `slam-lab --help` or `python -m slam_lab --help` in a shell.
 
 Install [uv](https://docs.astral.sh/uv/getting-started/installation/). The
-project pins Python 3.12 in `.python-version`; uv manages the environment and
+project pins Python 3.14 in `.python-version`; uv manages the environment and
 resolves dependencies from the committed `uv.lock`. From the repository root:
 
 ```bash
@@ -56,16 +56,22 @@ uv run --no-sync pyrefly check
 uv run --no-sync ruff format --check .
 ```
 
-For the actual checkpoint-backed SLAM path, also install the pinned upstream
-DA3 dependency. Its package includes substantial optional visualization and
-CUDA dependencies; follow upstream installation guidance for your platform.
+The root lock also supports `uv sync --locked --all-extras` for the
+simulation and tracking tests. Keep the checkpoint runner separate.
+The pinned Depth Anything 3 release requires NumPy 1.x. Its Python 3.12
+project and independent lock live in `solvers/da3`. From the repository
+root, run the following commands on a compatible solver host. The
+`PYTHONPATH` setting loads the checked-out SLAM source for this invocation.
+DA3 includes substantial visualization and CUDA dependencies. Its locked
+Open3D Linux x86-64 wheel requires glibc 2.35 or newer.
 
 ```bash
-uv sync --locked --extra da3 --extra train --extra export
+uv sync --project solvers/da3 --locked
+PYTHONPATH=src uv run --project solvers/da3 --no-sync python -m slam_lab --help
 ```
 
 Development tools are in the default `dev` dependency group. `train`, `export`,
-`da3`, and `benchmark` are optional extras. Commands below use `--no-sync` after the explicit
+`sim`, `tracking`, `gpu`, `mlflow` and `benchmark` are optional extras. Commands below use `--no-sync` after the explicit
 sync step so they retain the selected extras. To update dependencies deliberately,
 run `uv lock --upgrade`, review the diff, then `uv sync` with your chosen extras.
 
@@ -81,7 +87,7 @@ converters. Monocular runs ignore depth for geometric inference, while metric
 mode uses registered sensor depth to calibrate scale.
 
 ```bash
-uv run --no-sync slam-lab run \
+PYTHONPATH=src uv run --project solvers/da3 --no-sync python -m slam_lab run \
   --manifest data/my_sequence.json --sequence my-sequence \
   --frontend depth-anything/DA3-SMALL \
   --backend depth-anything/DA3-GIANT \
@@ -96,7 +102,7 @@ substituted. Record the chosen model/revision when comparing results.
 Live camera (a desktop with a camera and sufficient compute):
 
 ```bash
-uv run --no-sync slam-lab run --camera 0 --async-backend \
+PYTHONPATH=src uv run --project solvers/da3 --no-sync python -m slam_lab run --camera 0 --async-backend \
   --device cuda --output runs/live --max-frames 600
 ```
 
