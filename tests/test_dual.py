@@ -139,3 +139,28 @@ def test_rgbd_startup_and_causality(tmp_path: Path) -> None:
     assert data["startup_skipped"] == 1
     assert data["max_depth_age_ms"] == pytest.approx(1.0)
     assert data["statistics"]["frames"] == 8
+
+
+@lane
+def test_live_origin_before_depth_and_error_propagation(tmp_path: Path) -> None:
+    from threading import Event
+
+    samples = sequence(tmp_path)
+    first = Event()
+    received = []
+
+    def observe(index: int, stamp: float, pose: Array | None) -> None:
+        assert stamp == samples[index][0] and pose is not None
+        received.append(index)
+        first.set()
+        if index == 2:
+            raise ValueError("subscriber failed")
+
+    def depth(i: int, image: Array) -> tuple[Array, Array]:
+        assert first.wait(2)
+        return np.full((32, 32), 3.0), np.array([[32, 0, 15.5], [0, 32, 15.5], [0, 0, 1.0]])
+
+    plan = DualPlan(Path(os.environ["SLAM_LANE"]), policy="bootstrap", on_pose=observe)
+    with pytest.raises(ValueError, match="subscriber failed"):
+        replay(plan, samples, tmp_path, depth)
+    assert received == [0, 1, 2]

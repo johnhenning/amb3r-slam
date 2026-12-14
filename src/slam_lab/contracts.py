@@ -98,6 +98,8 @@ class RunStatistics(TypedDict):
     missed_30hz: NotRequired[int]
     lost_frames: NotRequired[int]
     tracking_coverage: NotRequired[float]
+    subscriber_missed_30hz: NotRequired[int]
+    subscriber_p99_ms: NotRequired[float]
     cold_ms: NotRequired[float]
     warm_missed_30hz: NotRequired[int]
     warm_p99_ms: NotRequired[float]
