@@ -69,6 +69,14 @@ def run(stack: ExitStack) -> None:
         action="store_true",
         help="Capture the four-view frontend MLPs during warm-up",
     )
+    parser.add_argument(
+        "--trt-tune",
+        action="store_true",
+        help="Build at level 5 for 436 rows (DA3-Small four-view 168px TUM)",
+    )
+    parser.add_argument("--trt-save", type=Path, help="Save verified local engine to a new file")
+    parser.add_argument("--trt-load", type=Path, help="Only load a trusted local TensorRT engine")
+    parser.add_argument("--trt-sha256", help="Expected digest of a trusted local engine")
     parser.add_argument("--overlap-keys", action="store_true")
     parser.add_argument("--native-tracker", type=Path)
     parser.add_argument("--local-engine", type=Path, help="Native two-process tracking executable")
@@ -99,6 +107,12 @@ def run(stack: ExitStack) -> None:
     parser.add_argument("--async-backend", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument("--max-pending-windows", type=int, default=2)
     args = parser.parse_args()
+    if any((args.trt_tune, args.trt_save, args.trt_load, args.trt_sha256)) and not args.trt_mlp:
+        parser.error("TensorRT engine options require --trt-mlp")
+    if (args.trt_load is None) != (args.trt_sha256 is None) or (
+        args.trt_load and (args.trt_save or args.trt_tune)
+    ):
+        parser.error("Load requires a trusted engine and SHA-256 without build options")
     if args.trt_graphs and not (args.trt_mlp and args.warmup):
         parser.error("Graph replay requires --trt-mlp --warmup")
     if args.trt_mlp and args.device != "cuda":
@@ -249,7 +263,13 @@ def run(stack: ExitStack) -> None:
         from slam_lab.trt_mlp import install
 
         started = time.perf_counter()
-        metadata["tensorrt"] = install([frontend.model, backend.model])
+        metadata["tensorrt"] = install(
+            [frontend.model, backend.model],
+            tune=args.trt_tune,
+            save=args.trt_save,
+            load=args.trt_load,
+            digest=args.trt_sha256,
+        )
         metadata["tensorrt"]["build_and_verify_s"] = time.perf_counter() - started
     if args.warmup:
         image = np.random.default_rng(0).integers(0, 256, (240, 320, 3), dtype=np.uint8)

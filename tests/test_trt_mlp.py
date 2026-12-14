@@ -1,5 +1,7 @@
+import hashlib
 import os
 from importlib import import_module
+from pathlib import Path
 
 import pytest
 import torch
@@ -57,3 +59,20 @@ def test_graph_buffers_and_dynamic_fallback() -> None:
         torch.testing.assert_close(fast(y), model(y), atol=0.002, rtol=0.002)
     assert fast.graph is not None and fast.graph.calls == 3 and executor.calls == 2
     torch.testing.assert_close(first, snapshot, atol=0, rtol=0)
+
+
+def test_engine_digest_and_exclusive_options(tmp_path: Path) -> None:
+    from slam_lab.trt_mlp import install, read_trusted_engine
+
+    path = tmp_path / "test.engine"
+    path.write_bytes(b"test")
+    digest = hashlib.sha256(b"test").hexdigest()
+    assert read_trusted_engine(path, digest) == b"test"
+    with pytest.raises(ValueError, match="digest"):
+        read_trusted_engine(path, "0" * 64)
+    with pytest.raises(FileExistsError):
+        install([], save=path)
+    with pytest.raises(ValueError):
+        install([], load=path)
+    with pytest.raises(ValueError):
+        install([], load=path, digest=digest, tune=True)

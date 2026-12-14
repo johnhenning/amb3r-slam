@@ -18,3 +18,7 @@ reports/**/runtime/
 /wandb/
 /wandb-data/
 *.rrd
+
+# TensorRT engines are executable, hardware-specific local artifacts.
+*.engine
+*.plan
