@@ -162,3 +162,50 @@ def test_vggt_uses_pinned_separate_environment() -> None:
     subprocess.run(["bash", "-n", "scripts/vggt_cuda.sh"], check=True)
     with pytest.raises(ValueError, match="VGGT"):
         remote.worker("d" * 40, 8, "freiburg1_xyz", vggt="defaults", paced=True)
+
+
+def test_campaign(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import json
+
+    group = remote.Campaign(
+        (
+            remote.Replay("smoke", "native-flow", 40),
+            remote.Replay("replay", "native-overlap"),
+            remote.Replay("flow2", "native-flow"),
+        ),
+        lambda: "echo preparing",
+    )
+    script = remote.worker(
+        "e" * 40, None, "freiburg1_xyz", campaign=group, hybrid_interval=16, stride=1
+    )
+    subprocess.run(["bash", "-n"], input=script, text=True, check=True)
+    assert script.count("uv sync") == 1 and script.count("--pipeline") == 3
+    assert script.count("--max-frames") == 1 and '--max-frames 40 --output "$out/smoke"' in script
+    assert (
+        script.index("echo preparing")
+        < script.index("Starting smoke")
+        < script.index("Starting replay")
+        < script.index("Starting flow2")
+    )
+    with pytest.raises(ValueError, match="campaign"):
+        remote.worker("e" * 40, 30, "xyz", campaign=group)
+    for name in ("runtime", "../escape", "x;exit", "", "foo/bar"):
+        with pytest.raises(ValueError):
+            remote.Replay(name, "dense")
+    with pytest.raises(ValueError):
+        remote.Campaign((group.trials[1],) * 2)
+    with pytest.raises(ValueError):
+        remote.Campaign((group.trials[0],))
+
+    def fake(ssh: list[str], token: str, script: str, target: Path, seconds: int) -> int:
+        target.mkdir()
+        (target / "done").write_text("0")
+        return 0
+
+    monkeypatch.setattr(remote, "execute", fake)
+    root = tmp_path / "results"
+    argv = ["--host", "fixture", "--full", "--commit", "e" * 40, "--output", str(root)]
+    remote.main(argv, campaign=group)
+    assert json.loads((root / "plan.json").read_text())["trials"][0]["frames"] == 40
+    with pytest.raises(SystemExit):
+        remote.main(argv, campaign=remote.Campaign(group.trials, lambda: "echo changed"))

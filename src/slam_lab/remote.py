@@ -12,6 +12,8 @@ import subprocess
 import tarfile
 import tempfile
 import time
+from collections.abc import Callable, Sequence
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
 MODEL = "e08cab65ca0ec38e7826075418411ab90cab4da3"
@@ -28,6 +30,45 @@ def transport(host: str | None, session: str, adc: bool = False) -> list[str]:
     return [*colab_cli(adc), "ssh", "-s", session, "--"]
 
 
+@dataclass(frozen=True)
+class Replay:
+    label: str
+    pipeline: str
+    frames: int | None = None
+
+    def __post_init__(self) -> None:
+        for value in (self.label, self.pipeline):
+            if not re.fullmatch("[a-z][a-z0-9_-]{0,63}", value):
+                raise ValueError("Invalid replay identifier")
+        if self.label == "runtime":
+            raise ValueError("Reserved artifact directory")
+        if self.frames is not None and (type(self.frames) is not int or self.frames < 3):
+            raise ValueError("Expected a positive frame cap of at least three")
+
+
+@dataclass(frozen=True)
+class Campaign:
+    """Ordered process trials plus trusted, host-specific dependency setup."""
+
+    trials: tuple[Replay, ...]
+    provision: Callable[[], str] = lambda: ""
+
+    def __post_init__(self) -> None:
+        labels = {trial.label for trial in self.trials}
+        if "replay" not in labels or len(labels) != len(self.trials):
+            raise ValueError("Use unique labels including the required replay artifact")
+
+    def commands(self, invocation: str) -> str:
+        lines = [self.provision()]
+        for trial in self.trials:
+            extra = f" --max-frames {trial.frames}" if trial.frames else ""
+            lines.append(f"echo Starting {trial.label}")
+            lines.append(
+                f'{invocation} --pipeline {trial.pipeline}{extra} --output "$out/{trial.label}"'
+            )
+        return "\n".join(lines) + "\n"
+
+
 def worker(
     commit: str,
     frames: int | None,
@@ -41,8 +82,11 @@ def worker(
     trt_mlp: bool = False,
     install_opencv: bool = False,
     vggt: str | None = None,
+    campaign: Campaign | None = None,
 ) -> str:
     """Run inside a unique attempt directory. Keep caches outside artifacts."""
+    if campaign is not None and (vggt is not None or frames is not None or paced or overlap_keys):
+        raise ValueError("A campaign supplies its own frame caps, tracking and release policies")
     if not re.fullmatch("[0-9a-f]{40}", commit):
         raise ValueError("Expected full commit SHA")
     if frames is not None and frames < 3:
@@ -105,6 +149,16 @@ uv --version > "$out/uv.txt"
         return bootstrap + (
             f'bash scripts/vggt_cuda.sh "$out" "$cache" {shlex.quote(sequence)} {vggt} {cap.strip()}\n'
         )
+    invocation = f""".venv/bin/python -u scripts/benchmark_tum.py --device cuda --warmup --download \\
+ --data "$cache/tum" --sequences {shlex.quote(sequence)} --revision {MODEL} {cap}"""
+    # Older pending manifests identify the exact command text by SHA-256.
+    commands = (
+        campaign.commands(invocation)
+        if campaign
+        else f"""{invocation} \\
+ --output "$out/replay"
+"""
+    )
     return (
         bootstrap
         + f"""uv sync --locked --extra benchmark --extra da3 --extra gpu
@@ -117,10 +171,7 @@ with cuda_monitor() as (hardware,sample):
     x = torch.arange(16, device="cuda").reshape(4,4).float()
     torch.testing.assert_close((x @ x.T).cpu(), x.cpu() @ x.cpu().T)
     print(sample())' > "$out/probe.txt"
-{setup}.venv/bin/python -u scripts/benchmark_tum.py --device cuda --warmup --download \\
- --data "$cache/tum" --sequences {shlex.quote(sequence)} --revision {MODEL} {cap} \\
- --output "$out/replay"
-"""
+{setup}{commands}"""
     )
 
 
@@ -194,7 +245,7 @@ def execute(ssh: list[str], token: str, script: str, target: Path, seconds: int)
     raise AssertionError("unreachable")
 
 
-def main() -> None:
+def main(argv: Sequence[str] | None = None, *, campaign: Campaign | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--adc",
@@ -236,7 +287,7 @@ def main() -> None:
     cap = parser.add_mutually_exclusive_group()
     cap.add_argument("--frames", type=int, default=8)
     cap.add_argument("--full", action="store_true")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if min(args.repeats, args.timeout) < 1:
         parser.error("Use positive repeats and timeout")
     if args.stride < 1:
@@ -252,6 +303,7 @@ def main() -> None:
         overlap_keys=args.overlap_keys,
         trt_mlp=args.trt_mlp,
         vggt=args.vggt,
+        campaign=campaign,
         install_opencv=args.host is None and args.hybrid_interval is not None,
     )
     config = dict(
@@ -272,6 +324,8 @@ def main() -> None:
             overlap_keys=args.overlap_keys,
             trt_mlp=args.trt_mlp,
         )
+    if campaign is not None:
+        config["trials"] = [asdict(t) for t in campaign.trials]
     root = args.output
     manifest = root / "plan.json"
     if manifest.exists():
