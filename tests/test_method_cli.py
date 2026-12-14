@@ -34,3 +34,16 @@ def test_invalid_requests(tmp_path: Path) -> None:
     with pytest.raises(SystemExit):
         main(["replay", "--method", "missing", "--data", ".", "--output", str(out)])
     assert not out.exists()
+
+
+def test_solver_provenance(tmp_path: Path) -> None:
+    catalog = builtins()
+    for key, field, names in (
+        ("openvins", "binary", [tmp_path.name]),
+        ("foundation-vio", "checkpoint", ["config.json", "model.safetensors"]),
+        ("mast3r-fusion", "checkout", ["MASt3R_ViTLarge_BaseDecoder_512_catmlpdpt_metric.pth"]),
+    ):
+        assets = catalog.get(key).assets
+        assert assets is not None
+        assert [path.name for path in assets({field: str(tmp_path)})] == names
+    assert catalog.get("foundation-vio").min_camera_frames == 10

@@ -3,6 +3,7 @@
 from pathlib import Path
 
 import numpy as np
+import pytest
 import yaml
 from PIL import Image
 
@@ -89,6 +90,11 @@ def test_mono_stride_preserves_imu_and_camera_reference(tmp_path: Path) -> None:
 
     output = tmp_path / "run"
     method = Method("probe", "rev", "euroc-mono-imu", factory, imu_noise=True)
+    with pytest.raises(ValueError, match="3 sampled"):
+        replay(method, data, output, stride=2, max_frames=4)
+    with pytest.raises(ValueError, match="10 sampled"):
+        replay(Method("long", "rev", "euroc-mono-imu", factory, min_camera_frames=10), data, output)
+    assert not output.exists()
     replay(method, data, output, stride=2, max_frames=6)
     assert images == [(times[i], i) for i in (0, 2, 4)]
     # Include the first bounding IMU packet after raw frame 5, even though frame 4 was last sampled.

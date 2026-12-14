@@ -28,6 +28,7 @@ class Method:
     requires: tuple[str, ...] = ()
     imu_noise: bool = False
     assets: Callable[[JsonObject], tuple[Path, ...]] | None = None
+    min_camera_frames: int = 3
 
     def __post_init__(self) -> None:
         if not re.fullmatch("[a-z][a-z0-9_-]*", self.name) or not self.revision.strip():
@@ -36,6 +37,8 @@ class Method:
             raise ValueError("Invalid input profile or factory")
         if type(self.stride) is not int or self.stride < 1:
             raise ValueError("Invalid stride")
+        if type(self.min_camera_frames) is not int or self.min_camera_frames < 3:
+            raise ValueError("Need at least three sampled camera frames")
         if self.imu_noise and not self.profile.startswith("euroc-"):
             raise ValueError("IMU calibration requires EuRoC")
 
@@ -47,6 +50,7 @@ class Method:
             stride=self.stride,
             requires=self.requires,
             imu_noise=self.imu_noise,
+            min_camera_frames=self.min_camera_frames,
             alignment="sim3" if self.profile == "tum-rgb" else "se3",
         )
 
@@ -118,6 +122,7 @@ def builtins() -> Registry:
             bridges.openvins,
             1,
             ("checkout", "binary"),
+            assets=bridges.openvins_assets,
         ),
         Method(
             "foundation-vio",
@@ -127,6 +132,8 @@ def builtins() -> Registry:
             4,
             ("checkout", "python", "checkpoint"),
             imu_noise=True,
+            assets=bridges.foundation_assets,
+            min_camera_frames=10,
         ),
         Method(
             "mast3r-fusion",
@@ -135,6 +142,7 @@ def builtins() -> Registry:
             bridges.mast3r_fusion,
             2,
             ("checkout", "python"),
+            assets=bridges.mast3r_assets,
         ),
     ):
         registry.register(method)

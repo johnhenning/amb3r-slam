@@ -37,9 +37,12 @@ sample. Allow at least ten sampled frames for FoundationVIO. TUM applies
 stride before the cap. RGB-D requires registered Freiburg 1 pairs within
 20 ms. Use explicit `--stride` and `--max-frames` for subset experiments.
 
+For a local Torch file use the main project with both `--extra train` and
+`--extra benchmark` on the replay command.
+
 For cached DA3, save a JSON object with a `checkpoint` path in
 `reports/amber.json`. Optional keys include `resolution`, `window`,
-`stride` (mapping window step) and `execution_mode` (concurrent or sequential).
+`stride` (best-frame selection group size) and `execution_mode` (concurrent or sequential).
 
 ```sh
 uv run --locked --project environments/da3 src/slam_lab/solvers/da3/run.py -m slam_lab replay --method amber --config reports/amber.json --data "$DATA" --max-frames 8 --output reports/amber-smoke

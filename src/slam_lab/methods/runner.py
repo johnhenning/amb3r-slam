@@ -42,6 +42,12 @@ def replay(
             {"name": p.name, "sha256": sha256_file(p)} for p in method.assets(options)
         ]
     if method.profile == "tum-rgb":
+        if method.min_camera_frames > 3:
+            from ..benchmark import tum_rgb_samples
+
+            samples, _ = tum_rgb_samples(data, step, max_frames)
+            if len(samples) < method.min_camera_frames:
+                raise ValueError(f"Need at least {method.min_camera_frames} sampled camera frames")
         return run_experiment(
             data,
             output,
@@ -62,6 +68,7 @@ def replay(
         from ..streams.tum import TumRGBD
 
         source = TumRGBD(data, stride=step, max_frames=max_frames)
+        count = len(source.paired_indices)
         streams = {"camera": source.packets()}
         kinds = {"rgbd"}
         settings = source.config
@@ -70,6 +77,7 @@ def replay(
 
         stereo = method.profile == "euroc-stereo-imu"
         source = Euroc(data, stereo=stereo, max_frames=max_frames)
+        count = len(range(0, len(source.frames), step))
         if method.imu_noise:
             if "imu_noise" in options:
                 raise ValueError("IMU noise is supplied by calibration")
@@ -77,6 +85,8 @@ def replay(
         streams = {"camera": islice(source.images(), 0, None, step), "imu": source.inertial()}
         kinds = {"stereo" if stereo else "rgb", "imu"}
         settings = {"sampling_stride": step, "max_frames": max_frames}
+    if count < method.min_camera_frames:
+        raise ValueError(f"Need at least {method.min_camera_frames} sampled camera frames")
     return run_sensors(
         output,
         source.rig,

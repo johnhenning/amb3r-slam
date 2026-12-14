@@ -127,9 +127,7 @@ def mast3r_fusion(output: Path, rig: Rig | None, config: JsonObject) -> SensorAp
     """Monocular EuRoC replay with the separately installed MASt3R-Fusion model."""
     rig = _visual_inertial(rig, "rgb")
     checkout, python, timeout = _local(config, "python")
-    if not (
-        checkout / "checkpoints/MASt3R_ViTLarge_BaseDecoder_512_catmlpdpt_metric.pth"
-    ).is_file():
+    if not mast3r_assets(config)[0].is_file():
         raise ValueError("Missing local MASt3R checkpoint")
     from ..bridges.mast3r_fusion import Mast3rFusion
 
@@ -166,3 +164,19 @@ def vggt(output: Path, rig: Rig | None, config: JsonObject) -> SlamApproach:
     from ..bridges.vggt_approach import create
 
     return create(output, config)
+
+
+def openvins_assets(config: JsonObject) -> tuple[Path, ...]:
+    return (_path(config, "binary"),)
+
+
+def foundation_assets(config: JsonObject) -> tuple[Path, ...]:
+    root = _path(config, "checkpoint")
+    return root / "config.json", root / "model.safetensors"
+
+
+def mast3r_assets(config: JsonObject) -> tuple[Path, ...]:
+    return (
+        _path(config, "checkout")
+        / "checkpoints/MASt3R_ViTLarge_BaseDecoder_512_catmlpdpt_metric.pth",
+    )

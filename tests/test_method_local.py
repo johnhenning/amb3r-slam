@@ -77,6 +77,7 @@ def test_local_da3_resolves_directory_and_uses_separate_models(tmp_path: Path) -
             assert model.call_count == 2
             model.assert_called_with(str(tmp_path.resolve()), "cpu", 252)
             assert trial.system.asynchronous and trial.system.config.window == 6
+            assert trial.execution_mode == "concurrent"
             assert trial.system.frontend.model is not trial.system.backend.model
         finally:
             trial.close()
