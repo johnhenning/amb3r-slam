@@ -60,7 +60,6 @@ Date: 2026-09-25. CPU-only development environment; CUDA unavailable.
   sampled `freiburg1_desk` frames. All matched ground truth. Corrected Sim(3) ATE
   RMSE: 0.1409 m / 0.2100 m; CPU end-to-end throughput: 0.274 / 0.376 FPS.
 - Independent `evo` ATE agrees within 1e-8 m on both sequences. See the
-  [report, plots and raw metrics](../reports/tum_cpu_2026-09-25/README.md) and
   [reproduction instructions](BENCHMARKS.md). These are reduced-resolution,
   every-tenth-frame CPU baselines; no published-table parity is claimed.
 - After typing changes, eight-step training again reached validation loss

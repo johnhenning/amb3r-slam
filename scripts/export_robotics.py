@@ -35,7 +35,7 @@ def trace(path: Path, stats: JsonObject) -> JsonObject:
     return dict(delay=lag.round(3).tolist(), budget=(np.diff(release) * 1000).round(3).tolist())
 
 
-def read(path: Path, group: str, root: Path) -> JsonObject:
+def read(path: Path, group: str, cpu: Path) -> JsonObject:
     r = json.loads(path.read_text())
     s = r["statistics"]
     parent = path.parent
@@ -57,11 +57,14 @@ def read(path: Path, group: str, root: Path) -> JsonObject:
             or actual["matched_poses"] != saved["matched_poses"]
         ):
             raise ValueError(f"Trajectory mismatch in {path}")
-    ref = json.loads((root / "tum_cpu_2026-09-25" / seq / "results.json").read_text())
-    baseline = json.loads((root / "tum_cpu_2026-09-25/environment.json").read_text())
+    ref = json.loads((cpu / seq / "results.json").read_text())
+    baseline = json.loads((cpu / "environment.json").read_text())
+    reference_config = dict(ref["config"])
+    if reference_config.pop("batched_graph", False) is not False:
+        raise ValueError("Expected an unbatched CPU reference")
     config = {k: v for k, v in r["config"].items() if k != "batched_graph"}
     if (
-        config != ref["config"]
+        config != reference_config
         or baseline["checkpoint_hashes"] != env["checkpoint_hashes"]
         or ref["groundtruth_sha256"] != r["groundtruth_sha256"]
     ):
@@ -153,14 +156,15 @@ def validate_groups(rows: list[JsonObject]) -> None:
             )
 
 
-def export(root: Path, output: Path, hybrid: bool = False) -> None:
+def export(root: Path, output: Path, hybrid: bool = False, cpu_report: Path | None = None) -> None:
+    cpu = cpu_report if cpu_report is not None else root / "tum_cpu"
     rows = []
     for group in ("batch", "paced"):
         bundle = root / f"l4-{group}" / "bundle"
         if (bundle / "done").read_text().strip() != "0":
             raise ValueError(f"Failed {group} bundle")
         for path in sorted((bundle / "artifacts").glob("*/*/results.json")):
-            rows.append(read(path, group, root))
+            rows.append(read(path, group, cpu))
     native = [r for r in rows if r["stride"] == 1]
     if {("delay" in r) for r in native} != {True, False} or len({r["inputs"] for r in native}) != 1:
         raise ValueError("Require matching paced and unpaced native inputs")
@@ -171,8 +175,7 @@ def export(root: Path, output: Path, hybrid: bool = False) -> None:
             if (bundle / "done").read_text().strip() != "0":
                 raise ValueError(f"Failed {group} bundle")
             runs = [
-                read(p, group, root)
-                for p in sorted((bundle / "artifacts").glob("*/*/results.json"))
+                read(p, group, cpu) for p in sorted((bundle / "artifacts").glob("*/*/results.json"))
             ]
             # The initial dense full-route run failed. Use only the matched
             # 80-frame control there, then compare full runs after the fix.
@@ -192,5 +195,8 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path)
     parser.add_argument("--root", type=Path, default=Path("reports"))
     parser.add_argument("--hybrid", action="store_true")
+    parser.add_argument(
+        "--cpu-report", type=Path, help="CPU benchmark directory (default ROOT/tum_cpu)"
+    )
     args = parser.parse_args()
-    export(args.root, args.output, args.hybrid)
+    export(args.root, args.output, args.hybrid, args.cpu_report)

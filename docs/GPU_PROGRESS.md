@@ -103,7 +103,7 @@ client produced a SQLAlchemy deprecation warning. The extended run below
 had 102 passes, two failures and two skips on arm64.
 
 ~~~sh
-TUM_DATA_ROOT=$PWD/data/tum AMBER_BENCHMARK_REPORT=$PWD/reports/tum_cpu_2026-09-25 \
+TUM_DATA_ROOT=$PWD/data/tum AMBER_BENCHMARK_REPORT=$PWD/reports/tum_cpu \
 VGGT_CHECKOUT=$PWD/data/upstream/vggt FOUNDATIONVIO_CHECKOUT=$PWD/data/upstream/fvio \
 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 uv run --no-sync --with pandas==2.3.3 \
   --with evo==1.38.3 python -m pytest -q -rs

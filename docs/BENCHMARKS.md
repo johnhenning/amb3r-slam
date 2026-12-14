@@ -5,9 +5,8 @@ The first baseline uses two real sequences from the **TUM RGB-D benchmark**:
 These are two sequences from one dataset, not evidence across multiple datasets.
 Our KITTI converter is available separately; no KITTI results are claimed here.
 
-Read the [measured report](../reports/tum_cpu_2026-09-25/README.md). It contains
-trajectory plots, position-error curves, latency plots, ATE/RPE, coverage, and
-links to the underlying trajectories and JSON metrics.
+The command below writes plots, trajectory files and metrics to the local
+`reports/tum_cpu` directory. Use a new directory for each run.
 
 ## Run the CPU baseline
 
@@ -20,7 +19,7 @@ are used by this CPU depth/pose benchmark.
 uv sync --project solvers/da3 --locked --extra export
 OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2 MKL_NUM_THREADS=2 \
   uv run --project solvers/da3 --no-sync solvers/da3/run.py scripts/benchmark_tum.py \
-  --download --data data/tum --output reports/tum_cpu_new \
+  --download --data data/tum --output reports/tum_cpu \
   --checkpoint depth-anything/DA3-SMALL \
   --revision e08cab65ca0ec38e7826075418411ab90cab4da3 \
   --resolution 168 --threads 2 --no-async-backend
@@ -71,7 +70,7 @@ accuracy thresholds on these scenes.
 
 ```bash
 TUM_DATA_ROOT=data/tum \
-AMBER_BENCHMARK_REPORT=reports/tum_cpu_2026-09-25 \
+AMBER_BENCHMARK_REPORT=reports/tum_cpu \
   uv run --project solvers/da3 --no-sync solvers/da3/run.py -m pytest tests/test_benchmarks.py -q
 ```
 
