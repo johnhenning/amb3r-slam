@@ -127,6 +127,7 @@ def export_run(
     latency_kind = result.get("latency_kind", "tracking")
     axis = {"spooling": "spooling", "push": "push"}.get(latency_kind, "tracking")
     config = {
+        "pipeline": result.get("pipeline", {}),
         "latency_kind": latency_kind,
         "sensor_kinds": result.get("sensor_kinds", {"camera": "rgb"}),
         "anchor": result.get("anchor", "camera"),

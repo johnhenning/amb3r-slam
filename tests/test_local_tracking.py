@@ -63,4 +63,8 @@ def test_synthetic_replay_export(replay: Path, tmp_path: Path) -> None:
     assert run.info.status == "FINISHED"
     assert run.data.metrics["resources/gpu_used_mib"] == 42
     assert run.data.params["device"] == "fixture"
+    assert (
+        run.data.params["pipeline.tracking"]
+        == json.loads((output / "results.json").read_text())["pipeline"]["tracking"]
+    )
     assert "trajectory.tum" in {p.path for p in client.list_artifacts(run_id)}
