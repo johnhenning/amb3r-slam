@@ -152,6 +152,7 @@ class TrajectoryMetrics(TypedDict):
 
 
 class BenchmarkResult(TypedDict):
+    pipeline: NotRequired[dict[str, str]]
     measurement_scope: NotRequired[str]
     sequence: str
     source_rgb_frames: int

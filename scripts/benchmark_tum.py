@@ -23,6 +23,7 @@ from slam_lab.benchmark import (
 )
 from slam_lab.gpu import cuda_monitor
 from slam_lab.hybrid import NativeTracker
+from slam_lab.pipeline import PRESETS, resolve
 from slam_lab.types import Frame
 
 
@@ -33,6 +34,11 @@ def main() -> None:
 
 def run(stack: ExitStack) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--pipeline",
+        choices=PRESETS,
+        help="Named tracking, release and image delivery configuration",
+    )
     parser.add_argument(
         "--native-schedule",
         action="store_true",
@@ -83,19 +89,29 @@ def run(stack: ExitStack) -> None:
     parser.add_argument("--async-backend", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument("--max-pending-windows", type=int, default=2)
     args = parser.parse_args()
-    if args.rust_rgb and not args.native_schedule:
-        parser.error("--rust-rgb needs --native-schedule")
-    if args.native_schedule and not args.paced:
-        parser.error("--native-schedule needs --paced")
-    if args.async_flow and not args.overlap_keys:
-        parser.error("--async-flow needs --overlap-keys")
-    if args.overlap_keys and not args.native_tracker:
-        parser.error("--overlap-keys needs --native-tracker")
     if args.trt_mlp and args.device != "cuda":
         parser.error("TensorRT requires --device cuda")
     tracker = NativeTracker(args.native_tracker) if args.native_tracker else None
     if args.keyframe_interval < 2:
         parser.error("keyframe interval must be at least two")
+    try:
+        legacy = dict(
+            paced=args.paced,
+            native_schedule=args.native_schedule,
+            overlap_keys=args.overlap_keys,
+            async_flow=args.async_flow,
+            rust_rgb=args.rust_rgb,
+        )
+        if args.pipeline:
+            if any(legacy.values()):
+                parser.error(
+                    "Choose either --pipeline or legacy tracking, release and ingress flags"
+                )
+            plan = PRESETS[args.pipeline].build(tracker, args.keyframe_interval)
+        else:
+            plan = resolve(None, tracker, args.keyframe_interval, **legacy)
+    except ValueError as error:
+        parser.error(str(error))
     if args.stride < 1:
         parser.error("stride must be positive")
     if args.max_pending_windows < 1:
@@ -209,13 +225,7 @@ def run(stack: ExitStack) -> None:
                     config,
                     max_frames=args.max_frames,
                     gpu=sampler,
-                    paced=args.paced,
-                    native_schedule=args.native_schedule,
-                    async_flow=args.async_flow,
-                    rust_rgb=args.rust_rgb,
-                    tracker=tracker,
-                    overlap_keys=args.overlap_keys,
-                    keyframe_interval=args.keyframe_interval,
+                    pipeline=plan,
                     stride=args.stride,
                     asynchronous=args.async_backend,
                     max_pending_windows=args.max_pending_windows,
