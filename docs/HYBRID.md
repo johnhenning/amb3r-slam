@@ -156,3 +156,32 @@ times from the same clock. It can return channel counters for ingestion
 diagnostics. Implementations must join producers on failure. Use unique
 component names for experiment tracking. Private native packages are
 required only for the providers that use them.
+
+### Repeatable remote comparisons
+
+The Mac orchestrator accepts an optional `remote.Campaign`. A campaign
+contains an ordered tuple of `remote.Replay(label, pipeline, frames)`
+descriptors. Frame limits are per trial. Include the reserved primary
+label `replay` for retrieval. Supply a trusted `provision` callback to
+return a shell script that installs optional host dependencies once
+before any trial. Use only reviewed setup code with pinned versions and
+no embedded credentials. The script hash and ordered trials are part of
+the resume manifest. The normal remote CLI remains available unchanged.
+
+```python
+from slam_lab import remote
+
+
+def compare(commit: str, output: str) -> None:
+    campaign = remote.Campaign(
+        (
+            remote.Replay("smoke", "paced", 40),
+            remote.Replay("replay", "paced"),
+            remote.Replay("repeat", "paced"),
+        )
+    )
+    remote.main(
+        ["--commit", commit, "--full", "--output", output, "--adc"],
+        campaign=campaign,
+    )
+```
