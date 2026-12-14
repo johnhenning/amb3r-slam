@@ -43,7 +43,7 @@ the C++/iOS/Android boundary and acceptance gates.
 ## Install
 
 The distribution and CLI are named `slam-lab`. Use `import slam_lab` in Python and
-`slam-lab --help` or `python -m slam_lab --help` in a shell.
+`uv run --locked slam-lab --help` in a shell.
 
 Install [uv](https://docs.astral.sh/uv/getting-started/installation/). The
 project pins Python 3.14 in `.python-version`; uv manages the environment and
