@@ -10,7 +10,7 @@ runs/
 *.onnx
 *.pt
 *.npz
-.venv-da3/
+.venv-*/
 
 # Experiment data belongs in the tracker/artifact store.
 /reports/

@@ -25,7 +25,7 @@ uv run --locked --extra benchmark --extra train python scripts/examples/amber_tr
   --max-frames 8
 ```
 
-For local DA3 weights, use the [separate solver](BENCHMARKS.md) and
+For local DA3 weights, use the [DA3 dependency group](BENCHMARKS.md) and
 pass its directory containing `config.json` and `model.safetensors` to
 `--checkpoint`. The example runs both models on CPU.
 

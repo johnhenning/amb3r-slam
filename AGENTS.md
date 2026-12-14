@@ -37,7 +37,7 @@ uv run --no-sync pytest -q
 ```
 
 Formatting also covers Python examples in Markdown. For checkpoint-backed runs,
-use the separate DA3 project in `environments/da3` as described in README.md. Do not upgrade the
+select the root `da3` dependency group as described in README.md. Do not upgrade the
 lockfile or download datasets/checkpoints unless relevant to the task. Review
 dependency changes; keep model-specific dependencies optional.
 

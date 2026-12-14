@@ -142,12 +142,12 @@ def summarize(root: Path) -> None:
         "Raw results retain CPU user/system time, utilization, RSS/USS, thread count, I/O, page faults, context switches, cgroup throttling, queue backpressure, stage spans, trajectories and environment metadata. Large frame/submap caches are excluded from Git; recreate them by rerunning the commands.",
         "",
         "```bash",
-        "uv sync --project environments/da3 --locked",
-        "uv run --project environments/da3 --no-sync src/slam_lab/solvers/da3/run.py scripts/profile_tum_matrix.py --output reports/new_diagnostics",
-        "uv run --project environments/da3 --no-sync src/slam_lab/solvers/da3/run.py scripts/report_profile_matrix.py reports/new_diagnostics",
+        "uv sync --locked --group da3",
+        "uv run --no-sync slam-da3 scripts/profile_tum_matrix.py --output reports/new_diagnostics",
+        "uv run --no-sync slam-da3 scripts/report_profile_matrix.py reports/new_diagnostics",
         "```",
         "",
-        "The matrix downloads the standard TUM archive if needed, verifies its checksum and pins checkpoint revision e08cab65ca0ec38e7826075418411ab90cab4da3. Some proxy environments need the environment-only helper `uv pip install --python environments/da3/.venv/bin/python socksio` for Hugging Face downloads.",
+        "The matrix downloads the standard TUM archive if needed, verifies its checksum and pins checkpoint revision e08cab65ca0ec38e7826075418411ab90cab4da3. Some proxy environments need the environment-only helper `uv pip install --python .venv/bin/python socksio` for Hugging Face downloads.",
         "",
     ]
     (root / "README.md").write_text("\n".join(lines))

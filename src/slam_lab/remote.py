@@ -110,7 +110,7 @@ DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends li
 dpkg-query -W 'libopencv*' > "$out/opencv.txt"
 """
         setup += """sh native/build.sh "$PWD/track.so"
-SLAM_TRACKER="$PWD/track.so" environments/da3/.venv/bin/python -m pytest -q tests/test_hybrid.py
+SLAM_TRACKER="$PWD/track.so" .venv/bin/python -m pytest -q tests/test_hybrid.py
 """
         cap += f" --native-tracker track.so --keyframe-interval {hybrid_interval}"
         if overlap_keys:
@@ -118,9 +118,9 @@ SLAM_TRACKER="$PWD/track.so" environments/da3/.venv/bin/python -m pytest -q test
     elif overlap_keys or install_opencv:
         raise ValueError("Select a hybrid interval first")
     if trt_mlp:
-        setup += """uv pip install --python environments/da3/.venv/bin/python --no-deps tensorrt-cu13==10.16.1.11 tensorrt-cu13-bindings==10.16.1.11 tensorrt-cu13-libs==10.16.1.11 --extra-index-url https://pypi.nvidia.com
-uv pip list --python environments/da3/.venv/bin/python --format json > "$out/packages-trt.json"
-SLAM_TRT=1 environments/da3/.venv/bin/python -m pytest -q tests/test_trt_mlp.py
+        setup += """uv pip install --python .venv/bin/python --no-deps tensorrt-cu13==10.16.1.11 tensorrt-cu13-bindings==10.16.1.11 tensorrt-cu13-libs==10.16.1.11 --extra-index-url https://pypi.nvidia.com
+uv pip list --python .venv/bin/python --format json > "$out/packages-trt.json"
+SLAM_TRT=1 .venv/bin/python -m pytest -q tests/test_trt_mlp.py
 """
         cap += " --trt-mlp"
     bootstrap = f"""set -euo pipefail
@@ -149,7 +149,7 @@ uv --version > "$out/uv.txt"
         return bootstrap + (
             f'bash scripts/vggt_cuda.sh "$out" "$cache" {shlex.quote(sequence)} {vggt} {cap.strip()}\n'
         )
-    invocation = f"""environments/da3/.venv/bin/python -u scripts/benchmark_tum.py --device cuda --warmup --download \\
+    invocation = f""".venv/bin/python -u scripts/benchmark_tum.py --device cuda --warmup --download \\
  --data "$cache/tum" --sequences {shlex.quote(sequence)} --revision {MODEL} {cap}"""
     # Older pending manifests identify the exact command text by SHA-256.
     commands = (
@@ -162,10 +162,9 @@ uv --version > "$out/uv.txt"
     return (
         bootstrap
         + f"""export PYTHONPATH="$PWD/src"
-sha256sum environments/da3/uv.lock >> "$out/lock.sha256"
-uv sync --project environments/da3 --locked --extra gpu
-uv pip list --python environments/da3/.venv/bin/python --format json > "$out/packages.json"
-environments/da3/.venv/bin/python -u -c 'import torch
+uv sync --locked --group da3 --extra gpu
+uv pip list --python .venv/bin/python --format json > "$out/packages.json"
+.venv/bin/python -u -c 'import torch
 from slam_lab.diagnostics.gpu import cuda_monitor
 print(torch.__version__,torch.version.cuda)
 with cuda_monitor() as (hardware,sample):

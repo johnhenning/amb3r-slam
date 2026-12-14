@@ -1,1 +1,1 @@
-"""Launch optional solvers in independently locked environments."""
+"""Launch optional SLAM solvers."""

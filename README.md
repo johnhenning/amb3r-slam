@@ -62,25 +62,30 @@ Use `uv sync --locked --all-extras` for the full SLAM test environment.
 Simulation and Rerun recording now live in separate projects. See the
 [migration guide](docs/SIMULATION.md) for the former `sim` extra.
 
-The separate Python 3.14 project in `environments/da3` overrides upstream’s
-NumPy <2 requirement with NumPy 2.5. On macOS it uses the upstream Torch
-fallback for xFormers. Expect `uv pip check` to report those metadata
-conflicts. Use the launcher below from the repository root. It selects
-the local SLAM sources and ensures PyCOLMAP and Torch share one OpenMP
-runtime on macOS. The smoke test uses random weights and two synthetic
-views on CPU. It requires no checkpoint or GPU.
-Linux x86-64 requires glibc 2.35 or newer for the locked Open3D wheel.
+### Optional Depth Anything 3
+
+DA3 shares the root `pyproject.toml`, `uv.lock` and `.venv`. Select the
+`da3` dependency group for checkpoint work. Normal installs and
+`--all-extras` skip it. Try the CPU smoke test with two synthetic views
+and random weights. This downloads the dependencies on first use and
+requires no checkpoint or GPU.
 
 ```bash
-uv sync --project environments/da3 --locked
-uv run --project environments/da3 --no-sync src/slam_lab/solvers/da3/run.py -m slam_lab.solvers.da3.smoke
-uv run --project environments/da3 --no-sync src/slam_lab/solvers/da3/run.py -m slam_lab --help
+uv run --group da3 slam-da3 -m slam_lab.solvers.da3.smoke
+uv run --group da3 slam-da3 -m slam_lab --help
 ```
 
-Development tools are in the default `dev` dependency group. `train`, `export`,
-`sim`, `tracking`, `gpu`, `mlflow` and `benchmark` are optional extras. Commands below use `--no-sync` after the explicit
-sync step so they retain the selected extras. To update dependencies deliberately,
-run `uv lock --upgrade`, review the diff, then `uv sync` with your chosen extras.
+The pinned upstream revision declares Python through 3.13 and NumPy below 2.
+This experimental integration runs on Python 3.14 and NumPy 2.5, uses the
+existing headless OpenCV provider for `cv2`, and uses Torch in place of
+xFormers on macOS. Expect upstream metadata conflicts from `uv pip check`
+with DA3 installed. The `slam-da3` launcher selects a shared OpenMP runtime
+for PyCOLMAP and Torch on macOS. On Linux x86-64 the locked Open3D wheel
+requires glibc 2.35 or newer.
+
+Run `uv sync --locked` to return to the default development install.
+The `da3` group includes the `train` and `benchmark` extras. Add `export`,
+`tracking`, `gpu` or `mlflow` when needed.
 
 The base package intentionally does not install or download DA3 checkpoints.
 They are fetched by DA3 on first explicit use, or you can pass local checkpoint
@@ -94,7 +99,7 @@ converters. Monocular runs ignore depth for geometric inference, while metric
 mode uses registered sensor depth to calibrate scale.
 
 ```bash
-uv run --project environments/da3 --no-sync src/slam_lab/solvers/da3/run.py -m slam_lab run \
+uv run --group da3 slam-da3 -m slam_lab run \
   --manifest data/my_sequence.json --sequence my-sequence \
   --frontend depth-anything/DA3-SMALL \
   --backend depth-anything/DA3-GIANT \
@@ -109,7 +114,7 @@ substituted. Record the chosen model/revision when comparing results.
 Live camera (a desktop with a camera and sufficient compute):
 
 ```bash
-uv run --project environments/da3 --no-sync src/slam_lab/solvers/da3/run.py -m slam_lab run --camera 0 --async-backend \
+uv run --group da3 slam-da3 -m slam_lab run --camera 0 --async-backend \
   --device cuda --output runs/live --max-frames 600
 ```
 

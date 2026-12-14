@@ -45,7 +45,7 @@ For cached DA3, save a JSON object with a `checkpoint` path in
 `stride` (best-frame selection group size) and `execution_mode` (concurrent or sequential).
 
 ```sh
-uv run --locked --project environments/da3 src/slam_lab/solvers/da3/run.py -m slam_lab replay --method amber --config reports/amber.json --data "$DATA" --max-frames 8 --output reports/amber-smoke
+uv run --group da3 slam-da3 -m slam_lab replay --method amber --config reports/amber.json --data "$DATA" --max-frames 8 --output reports/amber-smoke
 ```
 
 ## Implement a provider

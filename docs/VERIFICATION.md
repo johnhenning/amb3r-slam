@@ -1,5 +1,15 @@
 # Verification report
 
+## Single root lockfile, 2026-12-14
+
+On macOS arm64 with Python 3.14.10 and NumPy 2.5.5, the [DA3 smoke
+test](../README.md#optional-depth-anything-3) produced a depth array of shape
+`(2, 126, 168)` using random DA3-Small weights on CPU. The optional group
+used the same OpenCV headless 4.11.0 package as the rest of SLAM Lab.
+The all-extras install excluded DA3 and passed `uv pip check`. The suite
+had 193 passes and 28 skips. Linux x86-64 dependency selection was checked
+with a dry run. Checkpoint accuracy and CUDA execution remain untested here.
+
 ## Python 3.14 workspace migration
 
 The Python 3.14.10 macOS workspace passed its locked all-extras suite
@@ -11,7 +21,7 @@ One CPU replay each on Freiburg 1 xyz and desk produced 792 and 573
 poses with SE(3) ATE RMSE of 0.03639 m and 0.05536 m respectively.
 These match the earlier [RGB-D baseline](APPROACHES.md#classical-rgb-d-odometry)
 to the precision shown. This check covers the local sequences only.
-The independent DA3 lock resolved separately. No checkpoint, GPU or
+At the time of this migration DA3 had a separate lock. No checkpoint, GPU or
 external solver result is implied by the workspace checks. Native OpenCV
 builds run in Linux CI because this Mac lacks the development headers.
 
@@ -108,7 +118,7 @@ Python 3.12; PyTorch 2.14.0; NumPy 2.3.5; SciPy 1.17.0;
 OpenCV headless 5.0.0.93; ONNX 1.23.0; ONNX Runtime 1.30.0;
 pytest 9.1.1; Ruff 0.16.9. This is a development snapshot, not a universal
 platform lock. For the newer experimental NumPy override, use the
-[isolated DA3 launcher](../README.md) and its locked dependency set.
+[DA3 launcher](../README.md#optional-depth-anything-3) with the root lockfile.
 
 
 ## Concurrent pipeline update
