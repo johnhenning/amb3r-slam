@@ -180,8 +180,10 @@ def test_campaign(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     )
     subprocess.run(["bash", "-n"], input=script, text=True, check=True)
     assert 'export PYTHONPATH="$PWD/src"' in script
-    assert "uv sync --project environments/da3 --locked --extra gpu" in script
-    assert "environments/da3/.venv/bin/python -u scripts/benchmark_tum.py" in script
+    assert "uv sync --locked --group da3 --extra gpu" in script
+    assert script.count("uv.lock") == 1
+    assert 'sha256sum uv.lock > "$out/lock.sha256"' in script
+    assert ".venv/bin/python -u scripts/benchmark_tum.py" in script
     assert script.count("uv sync") == 1 and script.count("--pipeline") == 3
     assert script.count("--max-frames") == 1 and '--max-frames 40 --output "$out/smoke"' in script
     assert (

@@ -36,7 +36,8 @@ SSH bridge permits one active connection. To read progress during a trial
 use `colab --auth=adc download -s NAME /content/.slam-lab/ID/artifacts/trial.log reports/progress.log`.
 Get NAME and ID from the session and token fields in pending.json.
 
-Use Python 3.14 and uv for the controller. The remote DA3 worker uses the separate solver lock. Run from the checked-out controller branch. Only
+Use Python 3.14 and uv for the controller. The remote worker installs the
+`da3` group from the root lockfile. Run from the matching controller revision. Only
 use trusted commits already pushed to GitHub. Remote Git reads public source
 without forwarding Mac credentials. Use a new local group for each plan.
 
@@ -50,7 +51,7 @@ The default is an L4 and eight sampled xyz frames. If unavailable after
 successful sign-in, pass --gpu T4 and a new output. No premium accelerators
 are accepted. For an existing Linux NVIDIA machine use --host with a
 configured OpenSSH destination. Required tools include Bash, GNU timeout,
-git, tar, nvidia-smi and python3 with pip. The runner installs uv 0.12.17
+git, tar, nvidia-smi and python3 with pip. The runner installs uv 0.13.6
 and a locked Python environment under a unique remote .slam-lab directory.
 The host's ~/.cache/slam-lab holds shared TUM and HF data. Caches on disposable
 VMs disappear at teardown. Keep one job per host. Persistent hosts retain

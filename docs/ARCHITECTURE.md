@@ -15,7 +15,7 @@ under `tests`.
 | `tracking` | Frame tracking and paced local odometry | frontend, hybrid, dual |
 | `learning` | Checkpoint preparation, training and acceleration | data, export, losses, models, preprocess, pseudo, training, trt_mlp |
 | `bridges` | External solvers and their isolated processes | external, fast_lamaa, foundation_vio, mast3r_fusion, openvins, vggt_approach |
-| `solvers.da3` | DA3 runtime launcher and CPU smoke check | Environment and lock in `environments/da3` |
+| `solvers.da3` | DA3 runtime launcher and CPU smoke check | Optional `da3` group in the root project |
 | `streams` | Source readers and bounded transport | datasets, davis, euroc, ingress, pose_channel |
 | `diagnostics` | Association scoring, device statistics and experiment logging | association, experiment_tracking, gpu, profiling |
 
@@ -166,7 +166,7 @@ values remain runtime contracts rather than promises made by Python's type syste
 `JsonObject` is reserved for open JSON metadata. Upstream DA3 is not fully typed;
 its outputs are checked by `Reconstruction.validate` before entering geometry.
 Pyrefly checks our project, including test doubles and scripts. Only missing optional
-DA3/evo imports are allowed when those extras are absent in fast CI.
+DA3/evo imports are allowed when the `da3` group is absent in fast CI.
 
 ```bash
 uv run --no-sync ruff check .

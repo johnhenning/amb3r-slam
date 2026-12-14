@@ -15,3 +15,6 @@ def test_solver_modules_without_checkpoint_dependencies(monkeypatch: pytest.Monk
     monkeypatch.setattr(sys, "argv", [str(Path(run.__file__))])
     with pytest.raises(SystemExit, match="Expected a script"):
         run.main()
+    monkeypatch.setattr(sys, "argv", ["slam-da3", "-m", "slam_lab.solvers.da3.smoke"])
+    with pytest.raises(SystemExit, match="uv run --group da3"):
+        run.main()
