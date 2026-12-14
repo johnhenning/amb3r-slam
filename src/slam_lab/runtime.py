@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import time
 from collections import deque
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -53,6 +53,10 @@ class SlamSystem:
         config: SlamConfig | None = None,
         asynchronous: bool = True,
         max_pending_windows: int = 2,
+        *,
+        backend_factory: Callable[
+            [GeometryModel, Path, SlamConfig], HierarchicalBackend
+        ] = HierarchicalBackend,
     ) -> None:
         if max_pending_windows < 1:
             raise ValueError("max_pending_windows must be positive")
@@ -67,7 +71,7 @@ class SlamSystem:
             raise ValueError("Run directory already contains frames; choose a new directory")
         self.store = FrameStore(self.directory / "frames", self.config.window * 2)
         self.frontend = Frontend(frontend_model)
-        self.backend = HierarchicalBackend(backend_model, self.directory, self.config)
+        self.backend = backend_factory(backend_model, self.directory, self.config)
         self.executor = (
             ThreadPoolExecutor(max_workers=1, thread_name_prefix="amber-graph")
             if asynchronous
@@ -152,6 +156,7 @@ class SlamSystem:
             self.mapper.shutdown(wait=True, cancel_futures=True)
         self._pending.clear()
         self.closed = True
+        self.backend.flush()
 
     def push(self, frame: Frame) -> TrackingResult:
         if self.closed:
@@ -245,7 +250,11 @@ class SlamSystem:
         if exc_type is None:
             self.close()
         else:
-            self._shutdown()
+            try:
+                self._shutdown()
+            except Exception as cleanup:
+                if exc is not None:
+                    exc.add_note(f"Additional shutdown error: {cleanup!r}")
 
 
 class LatestFrameCapture:

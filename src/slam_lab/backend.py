@@ -196,6 +196,15 @@ class HierarchicalBackend:
     def _path(self, index: int) -> Path:
         return self.submap_directory / f"{index:06d}.npz"
 
+    def flush(self) -> None:
+        """Wait for any outstanding persistence after graph and mapping shutdown."""
+
+    def _persist(self, current: Submap) -> None:
+        current.save(self._path(self.count))
+
+    def _align(self, source: Submap, target: Submap) -> Sim3:
+        return align_submaps(source, target, self.config.metric)
+
     def _load(self, index: int) -> Submap:
         return Submap.load(index, self._path(index))
 
@@ -345,14 +354,14 @@ class HierarchicalBackend:
             p = current.poses[0]
             origin = Sim3(1.0, p[:3, :3], p[:3, 3]).inverse()
         else:
-            edge = align_submaps(current, previous, self.config.metric)
+            edge = self._align(current, previous)
             origin = self.graph.nodes[-1] @ edge
         self.graph.nodes.append(origin)
         for offset in (1, 2):
             if self.count >= offset:
                 earlier = self._load(self.count - offset)
                 if set(earlier.ids) & set(current.ids):
-                    measurement = align_submaps(current, earlier, self.config.metric)
+                    measurement = self._align(current, earlier)
                     self.graph.add_edge(
                         Edge(
                             earlier.index,
@@ -361,7 +370,7 @@ class HierarchicalBackend:
                             kind=f"span-{offset}",
                         )
                     )
-        current.save(self._path(self.count))
+        self._persist(current)
         if self.config.enable_long_context and (self.count + 1) % self.config.long_every == 0:
             first = max(0, self.count + 1 - self.config.long_window)
             maps = [self._load(i) for i in range(first, self.count + 1)]
