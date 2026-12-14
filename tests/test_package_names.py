@@ -13,6 +13,12 @@ def test_package_names() -> None:
 
     package = distribution("slam-lab")
     assert package.version == slam_lab.__version__
+    assert "sim" not in (package.metadata.get_all("Provides-Extra") or [])
+    for requirement in package.requires or []:
+        assert (
+            not requirement.lower().replace("_", "-").startswith(("robotics-sim", "robotics-viz"))
+        )
+
     assert {e.name: e.value for e in package.entry_points if e.group == "console_scripts"} == {
         "slam-lab": "slam_lab.cli:main"
     }

@@ -95,10 +95,10 @@ on the control thread.
 | robotics-sim | Environment reset, actions, clock, observations and isolated truth | Replay fixed actions twice with pinned seeds and physics |
 | robotics-viz | Pose, geometry and scalar recording, future stream viewers | Read back traces without any simulator or estimator installed |
 
-The two reusable packages currently live under libs/ in this workspace.
-Install them independently. Extract repositories when separate releases
-or dependency schedules justify the extra CI. No other repositories have
-been provisioned as part of this design.
+The simulator and recorder now ship independently. The integration
+project combines them with SLAM replay through local package overlays.
+See [simulation and recording](SIMULATION.md) for ownership and migration.
+SLAM installation and CI require no sibling repository.
 
 ## 3 · Frames, clocks and contracts
 

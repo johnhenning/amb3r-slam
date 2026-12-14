@@ -56,8 +56,10 @@ uv run --no-sync pyrefly check
 uv run --no-sync ruff format --check .
 ```
 
-The root lock also supports `uv sync --locked --all-extras` for the
-simulation and tracking tests. Keep the checkpoint runner separate.
+Use `uv sync --locked --all-extras` for the full SLAM test environment.
+Simulation and Rerun recording now live in separate projects. See the
+[migration guide](docs/SIMULATION.md) for the former `sim` extra.
+
 The separate Python 3.14 project in `solvers/da3` overrides upstream’s
 NumPy <2 requirement with NumPy 2.5. On macOS it uses the upstream Torch
 fallback for xFormers. Expect `uv pip check` to report those metadata
