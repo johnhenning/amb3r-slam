@@ -11,7 +11,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
-      PYTHONPATH: ${{ github.workspace }}/src
       OMP_NUM_THREADS: '2'
       OPENBLAS_NUM_THREADS: '2'
       MKL_NUM_THREADS: '2'
@@ -20,16 +19,16 @@ jobs:
       - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9
         with:
           version: '0.13.6'
-          python-version-file: 'solvers/da3/.python-version'
+          python-version-file: 'environments/da3/.python-version'
           enable-cache: false
       - name: Install locked benchmark dependencies
         run: |
-          uv sync --project solvers/da3 --locked --extra tracking
+          uv sync --project environments/da3 --locked --extra tracking
           uv cache clean
       - name: Replay matched full-route pairs on this runner
-        run: uv run --project solvers/da3 --no-sync python scripts/profile_tum_routes.py --output reports/room_routes_ci
+        run: uv run --project environments/da3 --no-sync src/slam_lab/solvers/da3/run.py scripts/profile_tum_routes.py --output reports/room_routes_ci
       - name: Independently validate and generate comparison
-        run: uv run --project solvers/da3 --no-sync python scripts/report_tum_routes.py reports/room_routes_ci
+        run: uv run --project environments/da3 --no-sync src/slam_lab/solvers/da3/run.py scripts/report_tum_routes.py reports/room_routes_ci
       - name: Publish completed runs to the experiment tracker
         if: always()
         env:
@@ -43,7 +42,7 @@ jobs:
           fi
           mode=offline
           if [ -n "$WANDB_API_KEY" ] && [ -n "$WANDB_ENTITY" ]; then mode=online; fi
-          uv run --project solvers/da3 --no-sync python scripts/export_wandb.py reports/room_routes_ci --mode "$mode"
+          uv run --project environments/da3 --no-sync src/slam_lab/solvers/da3/run.py scripts/export_wandb.py reports/room_routes_ci --mode "$mode"
       - name: Preserve raw profiles, trajectories, logs and all report images
         if: always()
         uses: actions/upload-artifact@v4

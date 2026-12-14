@@ -16,9 +16,9 @@ Upstream xFormers/CUDA and Gaussian-splatting warnings do not imply those paths
 are used by this CPU depth/pose benchmark.
 
 ```bash
-uv sync --project solvers/da3 --locked --extra export
+uv sync --project environments/da3 --locked --extra export
 OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2 MKL_NUM_THREADS=2 \
-  uv run --project solvers/da3 --no-sync solvers/da3/run.py scripts/benchmark_tum.py \
+  uv run --project environments/da3 --no-sync src/slam_lab/solvers/da3/run.py scripts/benchmark_tum.py \
   --download --data data/tum --output reports/tum_cpu \
   --checkpoint depth-anything/DA3-SMALL \
   --revision e08cab65ca0ec38e7826075418411ab90cab4da3 \
@@ -71,7 +71,7 @@ accuracy thresholds on these scenes.
 ```bash
 TUM_DATA_ROOT=data/tum \
 AMBER_BENCHMARK_REPORT=reports/tum_cpu \
-  uv run --project solvers/da3 --no-sync solvers/da3/run.py -m pytest tests/test_benchmarks.py -q
+  uv run --project environments/da3 --no-sync src/slam_lab/solvers/da3/run.py -m pytest tests/test_benchmarks.py -q
 ```
 
 These tests validate real-file ingestion, timestamp association, complete sampled
@@ -101,9 +101,9 @@ The runner now defaults to concurrent tracking, local mapping, and graph process
 Use separate output directories to compare modes on the same checkpoint and data:
 
 ```bash
-uv run --project solvers/da3 --no-sync solvers/da3/run.py scripts/benchmark_tum.py --data data/tum \
+uv run --project environments/da3 --no-sync src/slam_lab/solvers/da3/run.py scripts/benchmark_tum.py --data data/tum \
   --output runs/tum_concurrent --resolution 168 --threads 2 --max-pending-windows 2
-uv run --project solvers/da3 --no-sync solvers/da3/run.py scripts/benchmark_tum.py --data data/tum \
+uv run --project environments/da3 --no-sync src/slam_lab/solvers/da3/run.py scripts/benchmark_tum.py --data data/tum \
   --output runs/tum_sequential --resolution 168 --threads 2 --no-async-backend
 ```
 

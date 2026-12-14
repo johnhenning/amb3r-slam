@@ -1,16 +1,16 @@
 """Run the real DA3 CPU inference path on synthetic views without downloading weights."""
 
-from unittest.mock import patch
-
-import numpy as np
-import torch
-from depth_anything_3.api import DepthAnything3
-
-from slam_lab.adapters import DA3Model
-from slam_lab.types import Frame
-
 
 def main() -> None:
+    from unittest.mock import patch
+
+    import numpy as np
+    import torch
+    from depth_anything_3.api import DepthAnything3
+
+    from slam_lab.adapters import DA3Model
+    from slam_lab.types import Frame
+
     torch.manual_seed(17)
     torch.set_num_threads(2)
     rng = np.random.default_rng(17)

@@ -1,4 +1,4 @@
-# Isolated checkpoint runner. See run.py for macOS OpenMP selection.
+# Isolated checkpoint runner. See slam_lab.solvers.da3.run for macOS OpenMP selection.
 [project]
 name = "slam-da3-solver"
 version = "0.1.0"
