@@ -325,3 +325,55 @@ gravity and time offsets, then repeat matched prefixes with one bias
 prior changed at a time. Hold out a separate sequence. MASt3R-Fusion
 still requires license clarification before running. Prioritize the
 closed-loop corridor fixture for broader robotics work.
+
+## L4 deadline follow-up, 2026-12-13
+
+Merged #58–62 in order. See [the component API](HYBRID.md) for the seven
+presets and per-trial providers. The default remains the original dense
+implementation. Chained flow and the Rust RGB mailbox are opt-in. The
+Mac suite with the local scheduler and Rust wheel at #62 passed 146 tests
+and skipped 17. CI separately exercises the system OpenCV library, training
+and ONNX export. No change to the model checkpoint or uv lock.
+
+### Two exploratory comparisons
+
+One Colab L4, driver 580.82.07, CUDA 13.0, PyTorch 2.14.0+cu130 and
+TensorRT 10.16.1.11. TUM fr1/xyz at stride one, seed zero, DA3-Small
+resolution 168, MLP acceleration, key interval 16, batched graph,
+asynchronous backend, C++ release at original timestamps. Each series
+started with a 40-frame smoke, then four fresh processes in ABBA order.
+Every full trial returned 798 online and corrected poses. Ground truth
+matched 796. Sim(3) alignment is fitted separately for each trajectory.
+Fixed misses use release to online pose greater than or equal to 1/30 s,
+including frame zero, backlog and the final pose. The 797 next-release
+deadlines use the actual camera intervals. Replay FPS includes drain.
+Model loading and warm-up were measured separately.
+
+| SLAM commit | Arm | Fixed misses / 798 | Next misses / 797 | p95 ms | Online ATE cm | Corrected ATE cm |
+| --- | --- | --- | --- | --- | --- | --- |
+| 7ad5cee | Direct overlap | 310, 299 | 302, 297 | 268, 230 | 13.6, 13.5 | 12.1, 12.1 |
+| 7ad5cee | Async flow | 260, 265 | 263, 265 | 166, 172 | 14.2, 15.8 | 15.1, 15.6 |
+| 2fc14f5 | Direct overlap | 299, 293 | 300, 294 | 207, 233 | 12.8, 13.6 | 12.6, 12.1 |
+| 2fc14f5 | Async flow + Rust | 212, 207 | 210, 207 | 148, 163 | 14.2, 14.1 | 13.9, 14.5 |
+
+The Rust path delivered all frames, with nine and ten full-queue retries.
+25 and 28 learned recoveries blocked the caller. Recovery or pending
+measurement waits coincided with the start of 24/42 and 23/39 late
+streaks. This is a temporal association. GPU utilization was sampled,
+and the timing of competing work and key selection varied. Avoid
+attributing a cross-series difference to the programming language.
+These runs fail the 30 Hz requirement and corrected ATE regressed.
+
+Mac-only raw bundles, offline tracking, independent score logs and
+interactive reports live under `reports/l4-async1` and `reports/l4-rust1`.
+Both were retrieved and verified before releasing the L4. These are
+engineering measurements on one route, without independent reproduction.
+
+The follow-up protocol at `72f04f2` compares all three named presets
+in forward and reverse order on one allocation. See robotics-lab's
+`examples/colab_matrix.py` and `examples/score_presets.py` for the pinned
+cross-repository setup and scoring. The corresponding Mac trial root is
+`reports/l4-injection1`. Keep shared-resource measurements separate
+from kernel timings. Next test earlier anchor requests driven by geometric
+support and evaluate the trade-off on a held-out route, with the same
+coverage and accuracy checks. No hard real-time guarantee.
