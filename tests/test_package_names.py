@@ -1,4 +1,4 @@
-"""Exercise the installed SLAM Lab distribution and both CLI entry paths."""
+"""Exercise the installed SLAM Lab distribution and its CLI entry paths."""
 
 import subprocess
 import sys
@@ -20,7 +20,8 @@ def test_package_names() -> None:
         )
 
     assert {e.name: e.value for e in package.entry_points if e.group == "console_scripts"} == {
-        "slam-lab": "slam_lab.cli:main"
+        "slam-lab": "slam_lab.cli:main",
+        "slam-baselines": "slam_lab.methods.baselines:main",
     }
     assert not (Path(slam_lab.__file__).parent.parent / "amber_slam" / "__init__.py").exists()
 

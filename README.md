@@ -211,3 +211,30 @@ Concurrency is enabled; real-device speedup has not yet been measured.
 TUM runs, process CPU and memory traces, stage timing, and passive-wait diagnostics.
 [Experiment tracking](docs/EXPERIMENTS.md) sends each benchmark run, its measured
 resource timelines, and trajectory artifacts to W&B. Generated results stay outside Git.
+
+## Compare synthetic localization baselines
+
+Use the separate CPU command to study the trade-off between inertial drift
+and sparse absolute position fixes. It needs no datasets or model weights.
+
+```bash
+uv run --locked slam-baselines methods
+uv run --locked slam-baselines run --method fused --seed 41
+uv run --locked slam-baselines compare --methods inertial hold fused --seed 41
+uv run --locked slam-baselines benchmark --seed 41
+```
+
+The simulated platform starts at rest at the ENU origin with known identity
+attitude. It translates along two sinusoidal axes without rotating. Each
+seed pairs 50 Hz noisy IMU readings with independent noisy position fixes.
+`inertial` propagates the existing error-state filter without corrections.
+`hold` retains the most recent fix, starting at the origin. `fused`
+updates the filter at each fix. The evaluator measures unaligned 3D error
+at every tick, including intervals between fixes.
+
+Use `--config FILE` with a JSON object. `steps` defaults to 500 and
+`fix_every` defaults to 25 ticks, both integers from 1 through 5000.
+A fix interval longer than the trial removes all fixes. The independent
+per-axis position noise `fix_sigma_m` defaults to 0.25 m (0.001–100).
+These synthetic scores cover localization with a known initial state.
+Use the dataset registry for visual SLAM and mapping experiments.
