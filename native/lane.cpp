@@ -134,11 +134,14 @@ int run(int argc,char** argv) {
         row.decoded=now();
         // The first camera defines the local origin. In bootstrap mode its
         // depth is only required at the first relative-motion solve.
-        bridge.receive(anchor,i==1 && anchor.index<0);
-        row.geometry=anchor.index;
+        bridge.receive(anchor,false);
         // A reduced feature budget is explicit. Never relax the geometric gate.
         row.cap=policy!="fixed" && row.decoded-input[i].release>18000000?144:240;
-        row.valid=tracker.push(bgr,anchor,row.health,row.cap);
+        std::function<void()> require_geometry;
+        if (i>0 && anchor.index<0)
+            require_geometry=[&]{bridge.receive(anchor,true);};
+        row.valid=tracker.push(bgr,anchor,row.health,row.cap,std::move(require_geometry));
+        row.geometry=anchor.index;
         row.pose=tracker.pose;
         if (row.valid && (i==0 || (policy!="fixed"?
                 policy_state.due(i-submitted,row.health):i-submitted>=limit)) && !bridge.busy()) {

@@ -5,6 +5,7 @@
 #include <opencv2/video/tracking.hpp>
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <stdexcept>
 #include "support.hpp"
 
@@ -82,12 +83,17 @@ class Tracker {
     std::vector<int> inliers;
     cv::Size size;
     int budget=240;
-    bool solve(const Geometry& anchor, Health& h) {
+    bool solve(const Geometry& anchor, Health& h, std::function<void()>& require_geometry) {
+        cv::calcOpticalFlowPyrLK(previous,current,p,q,ok,cv::noArray());
+        cv::calcOpticalFlowPyrLK(current,previous,q,back,reverse,cv::noArray());
+        // Optical flow is independent of metric scale and depth.
+        if (require_geometry) {
+            require_geometry();
+            require_geometry={};
+        }
         const auto k=anchor.calibration(size);
         const auto inverse=k.inv();
         const Pose key_from_previous=anchor.at.inv()*pose;
-        cv::calcOpticalFlowPyrLK(previous,current,p,q,ok,cv::noArray());
-        cv::calcOpticalFlowPyrLK(current,previous,q,back,reverse,cv::noArray());
         xyz.clear();
         good.clear();
         double displacement=0;
@@ -140,7 +146,8 @@ public:
         xyz.reserve(budget);
     }
 
-    bool push(const cv::Mat& image,const Geometry& anchor,Health& h,int cap=240) {
+    bool push(const cv::Mat& image,const Geometry& anchor,Health& h,int cap=240,
+              std::function<void()> require_geometry={}) {
         if (image.empty() || image.type()!=CV_8UC3) throw std::invalid_argument("expected BGR8");
         cv::cvtColor(image,gray,cv::COLOR_BGR2GRAY);
         cv::resize(gray,small,{image.cols/2,image.rows/2},0,0,cv::INTER_AREA);
@@ -158,7 +165,7 @@ public:
         for (int attempt=0;attempt<2;++attempt) {
             if (attempt || int(p.size())<cap*2/3)
                 cv::goodFeaturesToTrack(previous[0],p,cap,0.01,attempt?5:9);
-            if (p.size()>=15 && solve(anchor,h)) {
+            if (p.size()>=15 && solve(anchor,h,require_geometry)) {
                 previous.swap(current);
                 return true;
             }

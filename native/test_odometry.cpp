@@ -12,7 +12,17 @@ int main() {
     for(int i=1;i<=6;++i) {
         cv::Matx23d affine(1,0,4*i,0,1,0);
         cv::warpAffine(a,b,affine,a.size(),cv::INTER_LINEAR,cv::BORDER_WRAP);
-        assert(tracker.push(b,depth,health));
+        if (i==1) {
+            local::Geometry delayed;
+            int calls=0;
+            assert(tracker.push(b,delayed,health,240,[&]{
+                delayed=depth;
+                ++calls;
+            }));
+            assert(calls==1);
+        } else {
+            assert(tracker.push(b,depth,health));
+        }
         assert(health.inliers>=15 && std::abs(tracker.pose(0,3)+0.04*i)<0.012);
         auto before=tracker.pose;
         assert(!tracker.push(cv::Mat::zeros(a.size(),a.type()),depth,health));
