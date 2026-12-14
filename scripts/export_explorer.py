@@ -1,4 +1,4 @@
-"""Refresh the private TUM explorer from trusted, completed L4 and archived CPU reports."""
+"""Refresh the private TUM explorer from trusted, completed L4 and local CPU reports."""
 
 import argparse
 import json
@@ -92,7 +92,7 @@ def read_run(path: Path, trial: int) -> JsonObject:
     return run
 
 
-def export(root: Path, output: Path) -> None:
+def export(root: Path, output: Path, cpu_report: Path | None = None) -> None:
     runs = []
     for group in ("l4-xyz-full", "l4-desk-full", "l4-xyz-24", "l4-xyz-8"):
         for folder in sorted((root / group).glob("trial-*")):
@@ -100,7 +100,11 @@ def export(root: Path, output: Path) -> None:
                 continue
             (path,) = (folder / "artifacts/replay").glob("*/results.json")
             runs.append(read_run(path, int(folder.name.removeprefix("trial-"))))
-    for path in sorted((root / "tum_cpu_2026-09-25").glob("*/results.json")):
+    cpu = cpu_report if cpu_report is not None else root / "tum_cpu"
+    paths = sorted(cpu.glob("*/results.json"))
+    if cpu_report is not None and not paths:
+        raise ValueError(f"No CPU results in {cpu}")
+    for path in paths:
         runs.append(read_run(path, 0))
     for seq in ("xyz", "desk"):
         full = [r for r in runs if r["seq"] == seq and r["gpu"] and r["cap"] is None]
@@ -120,5 +124,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--root", type=Path, default=Path("reports"))
+    parser.add_argument(
+        "--cpu-report", type=Path, help="CPU benchmark directory (default ROOT/tum_cpu)"
+    )
     args = parser.parse_args()
-    export(args.root, args.output)
+    export(args.root, args.output, args.cpu_report)

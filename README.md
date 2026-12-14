@@ -124,10 +124,9 @@ the sequence. Loss of tracking raises an error rather than inventing poses.
 
 ## Standard-dataset results
 
-[Read the TUM CPU report](reports/tum_cpu_2026-09-25/README.md) for measured
-DA3-Small results on `freiburg1_xyz` and `freiburg1_desk`, including trajectories,
-ATE/RPE and latency plots. These are sampled CPU baselines, not a reproduction
-of the paper’s accuracy tables. [Reproduction commands and test protocol](docs/BENCHMARKS.md).
+[Run the TUM CPU benchmark](docs/BENCHMARKS.md) to generate DA3-Small
+trajectories, accuracy metrics and latency plots in a local output directory.
+Generated reports stay outside version control.
 
 ## Evaluate and export a map
 

@@ -1,13 +1,60 @@
 import json
-import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 
-def test_export_archived_trajectories_and_reject_inconsistent_metrics(tmp_path: Path) -> None:
-    archive = "tum_cpu_2026-09-25"
-    shutil.copytree(Path("reports") / archive, tmp_path / archive)
+def _cpu_fixture(root: Path) -> None:
+    """Create two short non-collinear tracks with known zero error."""
+    import numpy as np
+
+    from slam_lab.evaluation import write_tum
+
+    root.mkdir()
+    env = dict(
+        resolution=168,
+        packages={},
+        command="/root/private",
+        checkpoint_hashes={
+            "model.safetensors": "364492e38a3a06d221ac75da7f6621ada3f2361cd24fde11ba79091e9f40efcf"
+        },
+    )
+    (root / "environment.json").write_text(json.dumps(env))
+    times = np.arange(4, dtype=float)
+    poses = np.repeat(np.eye(4)[None], len(times), axis=0)
+    poses[1:, :3, 3] = np.eye(3)
+    for label in ("desk", "xyz"):
+        folder = root / f"rgbd_dataset_freiburg1_{label}"
+        folder.mkdir()
+        for name in ("reference", "trajectory", "trajectory_online"):
+            write_tum(folder / f"{name}.tum", times, poses)
+        np.savetxt(
+            folder / "latency.csv",
+            np.column_stack((times, times, times + 1)),
+            delimiter=",",
+            header="index,time,latency",
+        )
+        result = dict(
+            sequence=folder.name,
+            sampling_stride=10,
+            sampled_frames=4,
+            max_frames=None,
+            statistics={},
+            source_rgb_frames=40,
+            input_manifest_sha256="test",
+            groundtruth_sha256="test",
+            config={},
+            metrics={
+                name: {"ate_rmse_m": 0.0}
+                for name in ("online", "corrected", "online_se3", "corrected_se3")
+            },
+        )
+        (folder / "results.json").write_text(json.dumps(result))
+
+
+def test_export_local_trajectories_and_reject_inconsistent_metrics(tmp_path: Path) -> None:
+    archive = "tum_cpu"
+    _cpu_fixture(tmp_path / archive)
     output = tmp_path / "data.js"
     command = [sys.executable, "scripts/export_explorer.py", str(output), "--root", str(tmp_path)]
     subprocess.run(command, check=True)

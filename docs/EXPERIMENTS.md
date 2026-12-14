@@ -111,8 +111,9 @@ reports. To refresh its data, run
 with a fresh destination, then copy that file to the private Site's dist
 directory and deploy the revision. Keep generated data outside Git.
 The script reads completed trial folders under reports/l4-xyz-full,
-l4-desk-full, l4-xyz-8 and l4-xyz-24, plus the archived tum_cpu_2026-09-25
-report. Use --root for a different reports directory. The viewer expects
+l4-desk-full, l4-xyz-8 and l4-xyz-24, plus local CPU results in
+`reports/tum_cpu`. Both exporters accept `--root` for the reports directory
+and `--cpu-report PATH` to select a different [CPU run](BENCHMARKS.md). The viewer expects
 the L4 Small/Small protocol at stride ten and resolution 168. The exporter
 recomputes both alignments, checks stored ATE and associates each error
 with the sampled frame. No credentials, model files, images or raw command
