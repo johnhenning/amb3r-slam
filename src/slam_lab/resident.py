@@ -100,13 +100,7 @@ class ResidentBackend(HierarchicalBackend):
         self._poses: dict[int, Array] = {}
         self._writer = ThreadPoolExecutor(1, thread_name_prefix="submap-save")
         self._save: Future[None] | None = None
-        self._pair: tuple[int, int, Sim3] | None = None
         self.reloads = 0
-
-    def _align(self, source: Submap, target: Submap) -> Sim3:
-        if self._pair is None or self._pair[:2] != (source.index, target.index):
-            self._pair = (source.index, target.index, super()._align(source, target))
-        return self._pair[2]
 
     def _join(self) -> None:
         if self._save is not None:
