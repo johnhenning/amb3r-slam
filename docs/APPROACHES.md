@@ -129,3 +129,34 @@ Across the four trials, sampled peak RSS was 111.7–115.1 MiB and
 mean process CPU was 93.4–100.2% of one core. A second rigid alignment
 using SciPy on the same timestamp associations agreed with ATE within
 1e-10 m. These are same-host observations on two sequences.
+
+### Deterministic depth outages
+
+Repeat either RGB-D command above with a fresh output directory and
+`--drop-depth 3 --period 30`. This masks the first three depth frames
+in every 30 associated pairs, including any partial final cycle. The
+default width is zero. RGB and timestamps remain intact. Each held-out
+depth image becomes all zeros in memory before the runner hashes it.
+
+For each successfully scored run, `coverage.json` reports paired frames
+with estimates, raw RGB frames with estimates, and raw RGB frames with
+ground-truth matches to those estimates. Each view includes leading and
+trailing losses, longest missing streak and maximum time between hits.
+These measure gaps in pose availability. They do not establish formal
+system observability. If too few matched poses remain for alignment,
+the evaluator fails and no coverage report is produced.
+
+One trial per setting on the two local sequences gave the following
+SE(3)-aligned errors. The interval column measures time between poses.
+
+| Route | Masked / paired | Poses / raw RGB | Scored | Max interval ms | ATE RMSE m |
+|---|---|---|---|---|---|
+| fr1/xyz | 0 / 792 | 792 / 798 | 790 | 68.0 | 0.03639 |
+| fr1/xyz | 81 / 792 | 711 / 798 | 709 | 136.6 | 0.03138 |
+| fr1/desk | 0 / 573 | 573 / 613 | 573 | 68.0 | 0.05536 |
+| fr1/desk | 60 / 573 | 513 / 613 | 513 | 200.0 | 0.05998 |
+
+Every unmasked pair produced a pose in these trials. The masked desk
+trial missed the first 20 and last three raw RGB frames. The lower xyz
+error covers fewer samples under a different alignment fit. It cannot
+establish a tracking improvement.
