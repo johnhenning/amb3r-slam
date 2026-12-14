@@ -13,7 +13,7 @@ from .contracts import Array, JsonObject
 from .experiments import SlamApproach, Trajectory
 from .types import Frame
 
-type Kind = Literal["rgb", "stereo", "imu", "lidar", "gnss", "events"]
+type Kind = Literal["rgb", "rgbd", "stereo", "imu", "lidar", "gnss", "events"]
 
 
 @dataclass(frozen=True)
@@ -32,7 +32,7 @@ class Calibration:
         if (
             not self.clock
             or type(self.offset_ns) is not int
-            or self.kind not in ("rgb", "stereo", "imu", "lidar", "gnss", "events")
+            or self.kind not in ("rgb", "rgbd", "stereo", "imu", "lidar", "gnss", "events")
         ):
             raise ValueError("Invalid clock or modality")
         if (
@@ -43,7 +43,7 @@ class Calibration:
             or np.linalg.det(t[:3, :3]) < 0
         ):
             raise ValueError("Expected rigid body_from_sensor")
-        if self.kind in ("rgb", "stereo", "events"):
+        if self.kind in ("rgb", "rgbd", "stereo", "events"):
             k = self.intrinsics
             if (
                 k is None
@@ -74,6 +74,15 @@ class Calibration:
 @dataclass(frozen=True)
 class RGB:
     image: Array
+
+
+@dataclass(frozen=True)
+class RGBD:
+    """Registered RGB and optical depth in metres, zero for missing returns."""
+
+    image: Array
+    depth: Array
+    depth_stamp_ns: int
 
 
 @dataclass(frozen=True)
@@ -108,7 +117,7 @@ class Events:
     offsets_ns: Array
 
 
-type Observation = RGB | Stereo | Imu | Lidar | Gnss | Events
+type Observation = RGB | RGBD | Stereo | Imu | Lidar | Gnss | Events
 type Rig = Mapping[str, Calibration]
 
 
@@ -135,6 +144,16 @@ class Packet:
 
         if isinstance(v, RGB):
             image(v.image, c)
+        elif isinstance(v, RGBD):
+            image(v.image, c)
+            if (
+                type(v.depth_stamp_ns) is not int
+                or v.depth.shape != v.image.shape[:2]
+                or v.depth.dtype.kind != "f"
+                or not np.isfinite(v.depth).all()
+                or np.any(v.depth < 0)
+            ):
+                raise ValueError("Expected registered metric depth and acquisition time")
         elif isinstance(v, Stereo):
             assert c.right is not None
             image(v.left, c)

@@ -81,3 +81,51 @@ The factory receives only an output path and rig. The reference callback execute
 `python scripts/import_lidar.py --method voxel-slam --estimate alidarState.txt --stage final --revision SHA --reference body-reference.tum --output reports/lidar-01` scores native estimates with SE(3). Use `--method 2fast2lamaa` for gp_map trajectory.csv. Reference and output must use the same body convention and seconds clock. The checked Voxel-SLAM writer emits 26 fields including time in seconds, position and xyzw. The 2Fast-2Lamaa gp_map writer emits a comma-separated header, integer nanoseconds and a rotation vector. These are saved-output integrations. They cannot infer process resources, map quality, coverage against all raw scans or whether a supplied trajectory has been corrected.
 
 `association.association_scores` evaluates observation pair assignments independently of arbitrary object IDs. Unassigned observations reduce coverage and can count as missed pairs. `landmark_scores` measures one-to-one matches, missed/spurious landmarks and position RMSE under an explicit metric distance gate in a common frame. Do not align with the correspondences being scored.
+
+## Classical RGB-D odometry
+
+Use an extracted [TUM RGB-D](https://cvg.cit.tum.de/data/datasets/rgbd-dataset)
+Freiburg 1 sequence and the benchmark extra. Each command needs a fresh
+output directory. The script uses no checkpoints and makes no downloads.
+
+~~~sh
+uv sync --locked --extra benchmark
+OPENBLAS_NUM_THREADS=1 uv run --no-sync python scripts/benchmark_rgbd.py \
+  --data data/tum/rgbd_dataset_freiburg1_xyz --output reports/rgbd-xyz
+OPENBLAS_NUM_THREADS=1 uv run --no-sync python scripts/benchmark_rgbd.py \
+  --data data/tum/rgbd_dataset_freiburg1_desk --output reports/rgbd-desk
+~~~
+
+The calibrated runner accepts a single `rgbd` stream. Send a
+`Packet(sensor, rgb_ns, RGBD(image, depth, depth_ns))` with registered,
+zero-skew pinhole RGB and floating optical depth in metres. Zero depth
+marks missing data. Both times share the sensor clock. The replay script
+pairs RGB and depth once within 20 ms using timestamps alone. It uses
+Freiburg 1 intrinsics with no distortion correction and divides PNG depth
+by 5,000. Poses use the RGB timestamp. Pairing can select later depth,
+so unpaced throughput cannot establish camera deadlines.
+
+The first textured pair with enough depth defines the camera origin.
+Forward and backward Lucas–Kanade tracks must agree within one pixel.
+The adapter lifts both endpoints to 3D, fits current-to-previous motion
+with robust rigid alignment, then requires at least 15 and at least half
+of valid matches within 5 cm. Missing poses stay absent. The previous
+successful pair remains the anchor across gaps. No loop correction or
+global relocalization is applied. Only the scorer opens ground truth,
+after the tracker closes.
+
+Two CPU trials per route on Apple M6, OpenCV 4.11.0, NumPy 1.26.4, one
+OpenCV thread, in desk/xyz then xyz/desk order produced identical
+trajectory hashes per sequence. The SE(3) alignment preserves metric
+scale. RPE uses successive matched poses. Replay includes decoding,
+validation, hashing, pushes and drain. Push latency excludes decoding.
+
+| Sequence | Raw RGB / paired / poses / matched | ATE RMSE m | RPE m / deg | Replay FPS | Push p99 ms |
+|---|---|---|---|---|---|
+| fr1/xyz | 798 / 792 / 792 / 790 | 0.03639 | 0.00707 / 0.402 | 89.91, 98.91 | 4.65, 4.58 |
+| fr1/desk | 613 / 573 / 573 / 573 | 0.05536 | 0.01361 / 0.577 | 88.05, 86.44 | 6.09, 6.03 |
+
+Across the four trials, sampled peak RSS was 111.7–115.1 MiB and
+mean process CPU was 93.4–100.2% of one core. A second rigid alignment
+using SciPy on the same timestamp associations agreed with ATE within
+1e-10 m. These are same-host observations on two sequences.
