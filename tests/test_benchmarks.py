@@ -14,8 +14,8 @@ import numpy as np
 import pytest
 
 from slam_lab.benchmark import sha256_file, trajectory_diagnostics, tum_rgb_samples
-from slam_lab.datasets import prepare_tum
 from slam_lab.evaluation import associate, evaluate, read_tum
+from slam_lab.streams.datasets import prepare_tum
 
 SEQUENCES = ("freiburg1_xyz", "freiburg1_desk")
 
@@ -145,10 +145,10 @@ def test_paced_replay(tmp_path: Path, concurrent: bool, native: bool, rust: bool
     if native:
         pytest.importorskip("robotics_runtime")
     from PIL import Image
-    from test_pipeline import OracleModel
 
     from slam_lab.backend import SlamConfig
     from slam_lab.benchmark import run_tum_sequence
+    from tests.support import OracleModel
 
     Image.new("RGB", (32, 32)).save(tmp_path / "f.png")
     (tmp_path / "rgb.txt").write_text("".join(f"{i / 100} f.png\n" for i in range(8)))
@@ -182,3 +182,21 @@ def test_paced_replay(tmp_path: Path, concurrent: bool, native: bool, rust: bool
     assert result["statistics"]["deadlines"] == 7
     assert result["statistics"]["realtime_factor"] <= 1
     assert result["statistics"]["missed_deadlines"] == np.count_nonzero(trace[:-1, 3] <= 0)
+
+
+def test_nested_source_manifest(tmp_path: Path) -> None:
+    from slam_lab.benchmark import source_manifest
+
+    root = tmp_path / "checkout"
+    src = root / "src/slam_lab"
+    (src / "mapping").mkdir(parents=True)
+    paths = [src / "__init__.py", src / "mapping/__init__.py", tmp_path / "solver"]
+    for i, path in enumerate(paths):
+        path.write_text(str(i))
+    assert source_manifest(root, paths[-1]) == {
+        "src/slam_lab/__init__.py": sha256_file(paths[0]),
+        "src/slam_lab/mapping/__init__.py": sha256_file(paths[1]),
+        "external/solver": sha256_file(paths[2]),
+    }
+    with pytest.raises(ValueError, match="Duplicate manifest"):
+        source_manifest(root, paths[-1], paths[-1])

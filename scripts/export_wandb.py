@@ -7,7 +7,7 @@ import json
 import os
 from pathlib import Path
 
-from slam_lab.experiment_tracking import export_run
+from slam_lab.diagnostics.experiment_tracking import export_run
 
 
 def main() -> None:

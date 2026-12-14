@@ -23,7 +23,8 @@ import numpy as np
 
 from .backend import BackendUpdate, SlamConfig
 from .contracts import Array, BenchmarkEnvironment, BenchmarkResult, JsonObject, PathLike
-from .datasets import _list_file
+from .diagnostics.gpu import Sampler
+from .diagnostics.profiling import ReplayProfiler
 from .evaluation import (
     align_trajectory,
     associate,
@@ -31,11 +32,10 @@ from .evaluation import (
     read_tum,
     write_tum,
 )
-from .gpu import Sampler
-from .hybrid import NativeTracker
 from .pipeline import Pipeline, resolve
-from .profiling import ReplayProfiler
 from .runtime import SlamSystem
+from .streams.datasets import _list_file
+from .tracking.hybrid import NativeTracker
 from .types import Frame, GeometryModel, Reconstruction
 
 TUM_SEQUENCES = {
@@ -65,6 +65,26 @@ def sha256_file(path: PathLike) -> str:
         for block in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(block)
     return digest.hexdigest()
+
+
+def source_manifest(root: Path, *assets: Path) -> dict[str, str]:
+    """Hash the checkout by relative path and keep external asset locations private."""
+    root = root.resolve()
+    sources = sorted((root / "src/slam_lab").rglob("*.py"))
+    if not sources:
+        raise ValueError("Missing SLAM sources")
+    hashes: dict[str, str] = {}
+    for path in [*sources, *assets]:
+        path = path.absolute()
+        name = (
+            path.relative_to(root).as_posix()
+            if path.is_relative_to(root)
+            else f"external/{path.name}"
+        )
+        if name in hashes:
+            raise ValueError(f"Duplicate manifest path: {name}")
+        hashes[name] = sha256_file(path)
+    return hashes
 
 
 def tum_rgb_samples(

@@ -100,7 +100,7 @@ run_trial() {
   nvidia-smi --query-gpu=timestamp,utilization.gpu,memory.used,power.draw --format=csv,nounits -lms 100 > "$out/$label-gpu.csv" &
   monitor=$!
   status=0
-  .venv/bin/python -m slam_lab.experiment_cli --factory slam_lab.vggt_approach:create --approach vggt-slam-2 --revision "$rev" --config "$out/$label.json" --environment "$out/solver.json" --data "$PWD/../rgbd_dataset_$sequence" --output "$folder" "$@" || status=$?
+  .venv/bin/python -m slam_lab.experiment_cli --factory slam_lab.bridges.vggt_approach:create --approach vggt-slam-2 --revision "$rev" --config "$out/$label.json" --environment "$out/solver.json" --data "$PWD/../rgbd_dataset_$sequence" --output "$folder" "$@" || status=$?
   kill "$monitor" || true
   wait "$monitor" || true
   for f in upstream.log poses.txt; do

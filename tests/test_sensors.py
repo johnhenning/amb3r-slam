@@ -4,7 +4,6 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from test_experiments import DummyApproach
 
 from slam_lab.experiments import Trajectory
 from slam_lab.sensor_experiment import run_sensors
@@ -20,6 +19,7 @@ from slam_lab.sensors import (
     Stereo,
     replay,
 )
+from tests.support import DummyApproach
 
 
 def test_multimodal() -> None:

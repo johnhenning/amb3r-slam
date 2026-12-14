@@ -6,9 +6,9 @@ from itertools import islice
 from pathlib import Path
 
 from slam_lab.benchmark import sha256_file
-from slam_lab.euroc import Euroc
-from slam_lab.mast3r_fusion import Mast3rFusion
+from slam_lab.bridges.mast3r_fusion import Mast3rFusion
 from slam_lab.sensor_experiment import run_sensors
+from slam_lab.streams.euroc import Euroc
 
 
 def main() -> None:

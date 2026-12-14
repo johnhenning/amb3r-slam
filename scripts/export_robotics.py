@@ -112,7 +112,7 @@ def read(path: Path, group: str, root: Path) -> JsonObject:
         shared = sorted(
             (name, digest)
             for name, digest in env["sources"].items()
-            if name != "src/slam_lab/trt_mlp.py"
+            if name not in {"src/slam_lab/trt_mlp.py", "src/slam_lab/learning/trt_mlp.py"}
         )
         if not shared:
             raise ValueError("Missing source hashes")

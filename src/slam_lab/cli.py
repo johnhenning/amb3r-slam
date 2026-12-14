@@ -46,7 +46,7 @@ def _save_run(
 
 def run(args: argparse.Namespace) -> JsonObject:
     from .backend import SlamConfig
-    from .data import load_frame, read_manifest
+    from .learning.data import load_frame, read_manifest
     from .runtime import LatestFrameCapture, SlamSystem
     from .types import Frame
 
@@ -163,11 +163,11 @@ def main(argv: Sequence[str] | None = None) -> None:
     pseudo.add_argument("--resolution", type=int, default=504)
     args = parser.parse_args(argv)
     if args.command == "synthetic":
-        from .data import synthetic_dataset
+        from .learning.data import synthetic_dataset
 
         result = {"manifest": str(synthetic_dataset(args.output, args.frames, args.size))}
     elif args.command == "train":
-        from .training import train
+        from .learning.training import train
 
         result = train(args.config)
     elif args.command == "evaluate":
@@ -179,15 +179,15 @@ def main(argv: Sequence[str] | None = None) -> None:
         if args.output:
             Path(args.output).write_text(json.dumps(result, indent=2))
     elif args.command == "export":
-        from .export import export_onnx
+        from .learning.export import export_onnx
 
         result = export_onnx(args.checkpoint, args.output, args.views)
     elif args.command == "benchmark":
-        from .export import benchmark_onnx
+        from .learning.export import benchmark_onnx
 
         result = benchmark_onnx(args.model, args.iterations)
     elif args.command == "pseudo-label":
-        from .pseudo import generate_labels
+        from .learning.pseudo import generate_labels
 
         model = _model(args.model, args.checkpoint, args.device, args.resolution)
         result = {"manifest": str(generate_labels(args.manifest, model, args.output))}

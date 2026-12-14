@@ -6,10 +6,10 @@ from pathlib import Path
 
 import cv2
 
-from slam_lab.benchmark import sha256_file
-from slam_lab.euroc import Euroc
-from slam_lab.openvins import OpenVins
+from slam_lab.benchmark import source_manifest
+from slam_lab.bridges.openvins import OpenVins
 from slam_lab.sensor_experiment import run_sensors
+from slam_lab.streams.euroc import Euroc
 
 
 def main() -> None:
@@ -35,16 +35,13 @@ def main() -> None:
         revision=OpenVins.revision,
         config={"max_frames": args.max_frames, "preset": "euroc_mav"},
         environment={
-            "sources": {
-                p.name: sha256_file(p)
-                for p in [
-                    *sorted((root / "src/slam_lab").glob("*.py")),
-                    root / "uv.lock",
-                    Path(__file__),
-                    root / "cpp/openvins/replay.cpp",
-                    args.binary,
-                ]
-            },
+            "sources": source_manifest(
+                root,
+                root / "uv.lock",
+                Path(__file__),
+                root / "cpp/openvins/replay.cpp",
+                args.binary,
+            ),
             "opencv": cv2.__version__,
             "cpu": next(
                 (

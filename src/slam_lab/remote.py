@@ -166,7 +166,7 @@ sha256sum solvers/da3/uv.lock >> "$out/lock.sha256"
 uv sync --project solvers/da3 --locked --extra gpu
 uv pip list --python solvers/da3/.venv/bin/python --format json > "$out/packages.json"
 solvers/da3/.venv/bin/python -u -c 'import torch
-from slam_lab.gpu import cuda_monitor
+from slam_lab.diagnostics.gpu import cuda_monitor
 print(torch.__version__,torch.version.cuda)
 with cuda_monitor() as (hardware,sample):
     print(hardware)

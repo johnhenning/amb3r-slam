@@ -28,10 +28,10 @@ from .geometry import (
     robust_align,
     unproject,
 )
-from .graph import Edge, PoseGraph
+from .mapping.graph import Edge, PoseGraph
+from .mapping.retrieval import CandidateRetriever, LoopRetriever
+from .mapping.store import FrameStore
 from .modalities import icp, project_lidar_depth, voxel_overlap
-from .retrieval import CandidateRetriever, LoopRetriever
-from .store import FrameStore
 from .types import Frame, GeometryModel, Reconstruction
 
 

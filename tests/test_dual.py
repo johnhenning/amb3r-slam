@@ -10,12 +10,12 @@ from pathlib import Path
 import cv2
 import numpy as np
 import pytest
-from test_pipeline import OracleModel
 
 from slam_lab.backend import SlamConfig
 from slam_lab.contracts import Array, RunStatistics
-from slam_lab.dual import DualPlan, correct, replay, run_dual_sequence, score
 from slam_lab.evaluation import write_tum
+from slam_lab.tracking.dual import DualPlan, correct, replay, run_dual_sequence, score
+from tests.support import OracleModel
 
 lane = pytest.mark.skipif("SLAM_LANE" not in os.environ, reason="Build native/build_lane.sh")
 

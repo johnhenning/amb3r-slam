@@ -3,7 +3,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from slam_lab.vggt_approach import parse_poses
+from slam_lab.bridges.vggt_approach import parse_poses
 
 
 def test_export_preserves_timestamps_and_coverage(tmp_path: Path) -> None:
@@ -26,10 +26,10 @@ def test_rejects_invalid_export(tmp_path: Path, bad_row: str) -> None:
 def test_headless_replay(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     import sys
 
+    from slam_lab.bridges.vggt_approach import VggtReplayApproach
     from slam_lab.types import Frame
-    from slam_lab.vggt_approach import VggtReplayApproach
 
-    monkeypatch.setattr("slam_lab.vggt_approach.verify_checkout", lambda *_: None)
+    monkeypatch.setattr("slam_lab.bridges.vggt_approach.verify_checkout", lambda *_: None)
     (tmp_path / "vggt_slam").mkdir()
     (tmp_path / "vggt_slam/solver.py").write_text("class Solver: pass\n")
     (tmp_path / "main.py").write_text("""
@@ -60,7 +60,7 @@ def test_child_failure(tmp_path: Path) -> None:
     import subprocess
     import sys
 
-    from slam_lab.external import run_child
+    from slam_lab.bridges.external import run_child
 
     with pytest.raises(subprocess.TimeoutExpired):
         run_child(
@@ -86,8 +86,8 @@ def test_pinned_projective_export(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
 
     from scipy.spatial.transform import Rotation
 
-    from slam_lab.external import verify_checkout
-    from slam_lab.vggt_approach import UPSTREAM_REVISION
+    from slam_lab.bridges.external import verify_checkout
+    from slam_lab.bridges.vggt_approach import UPSTREAM_REVISION
 
     if "VGGT_CHECKOUT" not in os.environ:
         pytest.skip("Set VGGT_CHECKOUT for pinned exporter test")
@@ -119,10 +119,10 @@ def test_pinned_projective_export(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
 def test_vggt_cpu_guards(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     import sys
 
-    from slam_lab._vggt_cpu import solver_namespace
-    from slam_lab.vggt_approach import create
+    from slam_lab.bridges._vggt_cpu import solver_namespace
+    from slam_lab.bridges.vggt_approach import create
 
-    monkeypatch.setattr("slam_lab.vggt_approach.verify_checkout", lambda *_: None)
+    monkeypatch.setattr("slam_lab.bridges.vggt_approach.verify_checkout", lambda *_: None)
     model = tmp_path / "model"
     model.write_bytes(b"wrong model")
     config = dict(
@@ -143,7 +143,7 @@ def test_vggt_cpu_guards(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
 
 
 def test_candidate_is_not_a_verified_closure(tmp_path: Path) -> None:
-    from slam_lab.vggt_approach import read_diagnostics
+    from slam_lab.bridges.vggt_approach import read_diagnostics
 
     log = tmp_path / "upstream.log"
     log.write_text(
@@ -165,10 +165,10 @@ def test_lossless_spool(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, level: 
 
     from PIL import Image
 
+    from slam_lab.bridges.vggt_approach import create
     from slam_lab.types import Frame
-    from slam_lab.vggt_approach import create
 
-    monkeypatch.setattr("slam_lab.vggt_approach.verify_checkout", lambda *_: None)
+    monkeypatch.setattr("slam_lab.bridges.vggt_approach.verify_checkout", lambda *_: None)
     config = dict(checkout=str(tmp_path), python=sys.executable, png_compression=level)
     method = create(tmp_path / "run", config)
     rgb = np.random.default_rng(0).integers(0, 256, (128, 128, 3), np.uint8)

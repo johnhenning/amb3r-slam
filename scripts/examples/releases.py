@@ -5,8 +5,8 @@ import json
 from dataclasses import replace
 from pathlib import Path
 
-from slam_lab.hybrid import NativeTracker
 from slam_lab.pipeline import PYTHON, Pipeline, flow, native_release
+from slam_lab.tracking.hybrid import NativeTracker
 
 
 def main() -> None:

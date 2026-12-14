@@ -62,7 +62,7 @@ class TorchModel:
     ) -> None:
         import torch
 
-        from .models import build_model
+        from .learning.models import build_model
 
         self.device = device
         state = torch.load(checkpoint, map_location="cpu", weights_only=True)
@@ -75,7 +75,7 @@ class TorchModel:
     def reconstruct(self, frames: Sequence[Frame], reference: int = 0) -> Reconstruction:
         import torch
 
-        from .preprocess import image_tensor
+        from .learning.preprocess import image_tensor
 
         order, inverse = reference_order(len(frames), reference)
         images = image_tensor([frames[i].rgb for i in order], self.size)
@@ -102,7 +102,7 @@ class ONNXModel:
         self.views = self.metadata["views"]
 
     def reconstruct(self, frames: Sequence[Frame], reference: int = 0) -> Reconstruction:
-        from .preprocess import image_tensor
+        from .learning.preprocess import image_tensor
 
         if len(frames) > self.views:
             raise ValueError("ONNX graph has insufficient fixed view capacity")

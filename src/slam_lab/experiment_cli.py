@@ -16,6 +16,9 @@ from .experiments import SlamApproach, run_experiment
 def load_factory(spec: str) -> Callable[[Path, JsonObject], SlamApproach]:
     """Import explicitly selected, trusted code; this is not a plugin sandbox."""
     module, separator, name = spec.partition(":")
+    # Accept factory specifications stored in existing experiment manifests.
+    if module == "slam_lab.vggt_approach":
+        module = "slam_lab.bridges.vggt_approach"
     if not separator or not module or not name or ":" in name:
         raise ValueError("Factory must be module:callable")
     factory = getattr(importlib.import_module(module), name)

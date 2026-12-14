@@ -22,8 +22,8 @@ import numpy as np
 
 from .backend import BackendUpdate, HierarchicalBackend, SlamConfig, Submap
 from .contracts import Array, PathLike, RunStatistics
-from .frontend import Frontend, TrackingScaleError
-from .store import FrameStore
+from .mapping.store import FrameStore
+from .tracking.frontend import Frontend, TrackingScaleError
 from .types import Frame, GeometryModel
 
 
