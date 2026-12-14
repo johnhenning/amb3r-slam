@@ -11,22 +11,23 @@ coverage is reported. Never fill gaps using ground truth. Cleanup must be idempo
 `finish` must drain all work before returning; `close` must also handle failure.
 This is an API contract, not a sandbox against a malicious implementation.
 
-```python
-from pathlib import Path
-from slam_lab.approaches import AmberApproach
-from slam_lab.experiments import run_experiment
+The [concurrent AMB3R trial](../scripts/examples/amber_trial.py) preloads
+separate frontend and backend models and records the local weight hashes.
+From the repository root, use a trusted Torch checkpoint and an extracted
+TUM sequence. The example below uses the [synthetic training smoke
+test](../README.md) output to exercise eight samples. This tests wiring
+only. Use trained weights and omit the frame cap for a full trial.
 
-# Preload frontend/backend models and config as in benchmark_tum.py.
-run_experiment(
-    Path("data/tum/rgbd_dataset_freiburg1_room"),
-    Path("reports/trial-001"),
-    lambda output: AmberApproach(output, frontend, backend, config),
-    approach="amb3r-slam",
-    revision="<immutable git SHA>",
-    config={"execution_mode": "concurrent"},
-    environment={"checkpoint_hashes": checkpoint_hashes},
-)
+```sh
+uv run --locked --extra benchmark --extra train python scripts/examples/amber_trial.py \
+  --data data/tum/rgbd_dataset_freiburg1_xyz --output reports/trial-001 \
+  --revision "$(git rev-parse HEAD)" --checkpoint runs/smoke_training/last.pt \
+  --max-frames 8
 ```
+
+For local DA3 weights, use the [separate solver](BENCHMARKS.md) and
+pass its directory containing `config.json` and `model.safetensors` to
+`--checkpoint`. The example runs both models on CPU.
 
 Replace the factory to test another implementation; external model dependencies
 belong in optional extras, not the core runtime. No second production SLAM method
@@ -39,7 +40,7 @@ your own installed module. It can preload model weights and construct an
 `AmberApproach`, or return another implementation of the interface. Then run:
 
 ```bash
-python -m slam_lab.experiment_cli \
+uv run --locked --extra benchmark python -m slam_lab.experiment_cli \
   --factory my_adapters:create --approach my-method --revision IMMUTABLE_SHA \
   --config method.json --environment machine.json \
   --data data/tum/rgbd_dataset_freiburg1_room --output reports/trial-001

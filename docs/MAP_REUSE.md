@@ -70,22 +70,16 @@ Convert both tracks to the same sensor and frozen world frame upstream using
 reference-session calibration. Never fit a transform to the query. This
 evaluator performs no interpolation, alignment or scale correction.
 
-```python
-from dataclasses import asdict
+Run the [query scorer](../scripts/examples/score_query.py) from the repository
+root with your two saved TUM-format pose files.
 
-from slam_lab.evaluation import read_tum
-from slam_lab.experiments import Trajectory
-from slam_lab.map_reuse import score_query
-
-score = score_query(
-    Trajectory(*read_tum("query_reference.tum")),
-    Trajectory(*read_tum("query_estimates.tum")),
-    translation_m=0.1,
-    rotation_deg=5,
-    consecutive=3,
-)
-print(asdict(score))
+```sh
+uv run --locked python scripts/examples/score_query.py query_reference.tum \
+  --estimates query_estimates.tum --translation-m 0.1 --rotation-deg 5 --consecutive 3
 ```
+
+If tracking never returned an estimate, replace `--estimates query_estimates.tum`
+with `--complete-loss`. The JSON output uses `null` for undefined errors.
 
 The thresholds above are examples. Both gates are inclusive. Coverage counts
 all returned poses. Recall counts correct poses over **all** inputs. RMSE uses
