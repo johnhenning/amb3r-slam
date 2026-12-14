@@ -32,6 +32,13 @@ class Trajectory:
         t, p = np.asarray(self.timestamps), np.asarray(self.poses)
         if t.ndim != 1 or len(t) < 3 or p.shape != (len(t), 4, 4):
             raise ValueError("Trajectory requires >=3 timestamped 4x4 poses")
+        self.validate_samples(input_times)
+
+    def validate_samples(self, input_times: Array) -> None:
+        """Validate sparse outputs, including complete loss, without an alignment minimum."""
+        t, p = np.asarray(self.timestamps), np.asarray(self.poses)
+        if t.ndim != 1 or p.shape != (len(t), 4, 4):
+            raise ValueError("Expected timestamped 4x4 poses")
         if not np.isfinite(t).all() or not np.isfinite(p).all() or np.any(np.diff(t) <= 0):
             raise ValueError("Trajectory must be finite and strictly ordered")
         if not np.isin(t, input_times).all():

@@ -62,6 +62,47 @@ show snow and partial obscuration. These observations apply to the sampled frame
 - Keep live obstacles in a temporary layer. Test persistent map updates in
   a separate experiment with held-out revisits to detect map corruption.
 
+## Score saved query poses
+
+Use `slam_lab.map_reuse.score_query` after replay. The reference trajectory
+must contain one evaluation pose per query input at that exact timestamp.
+Convert both tracks to the same sensor and frozen world frame upstream using
+reference-session calibration. Never fit a transform to the query. This
+evaluator performs no interpolation, alignment or scale correction.
+
+```python
+from dataclasses import asdict
+
+from slam_lab.evaluation import read_tum
+from slam_lab.experiments import Trajectory
+from slam_lab.map_reuse import score_query
+
+score = score_query(
+    Trajectory(*read_tum("query_reference.tum")),
+    Trajectory(*read_tum("query_estimates.tum")),
+    translation_m=0.1,
+    rotation_deg=5,
+    consecutive=3,
+)
+print(asdict(score))
+```
+
+The thresholds above are examples. Both gates are inclusive. Coverage counts
+all returned poses. Recall counts correct poses over **all** inputs. RMSE uses
+returned poses only. Represent complete loss with a Trajectory containing
+arrays of shapes (0,) and (0, 4, 4). Missing estimates and failed gates break
+a streak. The sustained-fix time is elapsed acquisition time at confirmation
+of the first qualifying streak. Outages start on the first failed input and
+end at the next success or last input, whichever comes first. A single missed
+final sample therefore adds zero elapsed seconds. The maximum failed sample
+count is reported separately.
+
+Optional `confident` boolean flags and `available_s` timestamps have one entry
+per returned estimate. Use the acquisition clock for availability. Confidence
+flags count false fixes and do not change recall. Unavailable metrics return
+`None`. Score each map revision, change condition, start type and online or
+corrected stream separately.
+
 ## Proposed robotics stack
 
 These repository names describe boundaries for future work. Only slam-lab
