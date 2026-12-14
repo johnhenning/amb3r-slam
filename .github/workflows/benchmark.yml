@@ -8,7 +8,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
-      PYTHONPATH: ${{ github.workspace }}/src
       OMP_NUM_THREADS: '2'
       OPENBLAS_NUM_THREADS: '2'
       MKL_NUM_THREADS: '2'
@@ -17,13 +16,13 @@ jobs:
       - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
         with:
           version: '0.13.6'
-          python-version-file: 'solvers/da3/.python-version'
+          python-version-file: 'environments/da3/.python-version'
           enable-cache: true
-      - run: uv sync --project solvers/da3 --locked --extra export
-      - run: uv run --project solvers/da3 --no-sync solvers/da3/run.py solvers/da3/smoke.py
+      - run: uv sync --project environments/da3 --locked --extra export
+      - run: uv run --project environments/da3 --no-sync src/slam_lab/solvers/da3/run.py -m slam_lab.solvers.da3.smoke
       - name: Replay official TUM sequences with pinned DA3-Small weights
         run: >-
-          uv run --project solvers/da3 --no-sync scripts/benchmark_tum.py --download
+          uv run --project environments/da3 --no-sync src/slam_lab/solvers/da3/run.py scripts/benchmark_tum.py --download
           --data data/tum --output reports/tum_cpu
           --revision e08cab65ca0ec38e7826075418411ab90cab4da3
           --threads 2 --resolution 168
@@ -31,7 +30,7 @@ jobs:
         env:
           TUM_DATA_ROOT: data/tum
           AMBER_BENCHMARK_REPORT: reports/tum_cpu
-        run: uv run --project solvers/da3 --no-sync pytest tests/test_benchmarks.py -q
+        run: uv run --project environments/da3 --no-sync src/slam_lab/solvers/da3/run.py -m pytest tests/test_benchmarks.py -q
       - uses: actions/upload-artifact@v4
         if: always()
         with:

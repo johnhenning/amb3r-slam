@@ -4,9 +4,9 @@ The profiling work is stacked on the concurrency PR. It adds measurement to the
 TUM benchmark runner; normal `slam-lab run` and `SlamSystem` use have no profiler.
 
 ```bash
-uv sync --project solvers/da3 --locked
-uv run --project solvers/da3 --no-sync solvers/da3/run.py scripts/profile_tum_matrix.py --output reports/my_diagnostics
-uv run --project solvers/da3 --no-sync solvers/da3/run.py scripts/report_profile_matrix.py reports/my_diagnostics
+uv sync --project environments/da3 --locked
+uv run --project environments/da3 --no-sync src/slam_lab/solvers/da3/run.py scripts/profile_tum_matrix.py --output reports/my_diagnostics
+uv run --project environments/da3 --no-sync src/slam_lab/solvers/da3/run.py scripts/report_profile_matrix.py reports/my_diagnostics
 ```
 
 The matrix runs four fresh processes, one at a time: default sequential, default
@@ -53,8 +53,8 @@ Generated reports and raw profiles are ignored by Git.
 For spatial traversal and revisit tests, use:
 
 ```bash
-uv run --project solvers/da3 --no-sync solvers/da3/run.py scripts/profile_tum_routes.py --output reports/new_routes
-uv run --project solvers/da3 --no-sync solvers/da3/run.py scripts/report_tum_routes.py reports/new_routes
+uv run --project environments/da3 --no-sync src/slam_lab/solvers/da3/run.py scripts/profile_tum_routes.py --output reports/new_routes
+uv run --project environments/da3 --no-sync src/slam_lab/solvers/da3/run.py scripts/report_tum_routes.py reports/new_routes
 ```
 
 This runs `freiburg3_long_office_household` and `freiburg1_room` sequentially and
@@ -82,8 +82,8 @@ counts. USS is blank for that sample and its run peak is omitted.
 
 ## CUDA replay (experimental)
 
-Install the separate solver with `uv sync --project solvers/da3 --locked --extra gpu`. Use
-`uv run --project solvers/da3 --no-sync solvers/da3/run.py scripts/benchmark_tum.py --device cuda --warmup --download --sequences freiburg1_xyz --max-frames 8 --revision e08cab65ca0ec38e7826075418411ab90cab4da3 --output reports/smoke`.
+Install the separate solver with `uv sync --project environments/da3 --locked --extra gpu`. Use
+`uv run --project environments/da3 --no-sync src/slam_lab/solvers/da3/run.py scripts/benchmark_tum.py --device cuda --warmup --download --sequences freiburg1_xyz --max-frames 8 --revision e08cab65ca0ec38e7826075418411ab90cab4da3 --output reports/smoke`.
 CPU remains the default. This uses the reduced 168-pixel Small/Small baseline.
 The cap counts sampled frames. Omit it for the full sampled route. Each process
 loads two models, then optionally reconstructs a synthetic shifted image pair

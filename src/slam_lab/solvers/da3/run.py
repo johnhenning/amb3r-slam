@@ -9,9 +9,9 @@ from pathlib import Path
 def main() -> None:
     if len(sys.argv) < 2:
         raise SystemExit("Expected a script path or -m module")
-    root = Path(__file__).resolve().parents[2]
+    source = Path(__file__).resolve().parents[3]
     env = os.environ.copy()
-    env["PYTHONPATH"] = str(root / "src")
+    env["PYTHONPATH"] = str(source)
     if sys.platform == "darwin":
         # PyCOLMAP and Torch bundle distinct libomp copies. Bind both to Torch's
         # copy before importing either package, keeping duplicate checks enabled.

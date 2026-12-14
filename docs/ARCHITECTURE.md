@@ -15,6 +15,7 @@ under `tests`.
 | `tracking` | Frame tracking and paced local odometry | frontend, hybrid, dual |
 | `learning` | Checkpoint preparation, training and acceleration | data, export, losses, models, preprocess, pseudo, training, trt_mlp |
 | `bridges` | External solvers and their isolated processes | external, fast_lamaa, foundation_vio, mast3r_fusion, openvins, vggt_approach |
+| `solvers.da3` | DA3 runtime launcher and CPU smoke check | Environment and lock in `environments/da3` |
 | `streams` | Source readers and bounded transport | datasets, davis, euroc, ingress, pose_channel |
 | `diagnostics` | Association scoring, device statistics and experiment logging | association, experiment_tracking, gpu, profiling |
 
