@@ -36,13 +36,13 @@ flowchart LR
 
 ## Run on Linux
 
-Use the isolated DA3 Python 3.12 environment and system OpenCV development libraries with video, calib3d and imgcodecs. For the L4 runs, TensorRT CU13 packages and bindings were 10.16.1.11. The optional scheduler revision was `ae2588566923b809151959c34ea5e6a2ae1dfa36`. The original Rust baseline used `robotics-core` native revision `371fdb0fa33d0849efecedf61e1ce09485b44727`. The public standalone build needs neither sibling.
+Use the isolated DA3 Python 3.14 environment and system OpenCV development libraries with video, calib3d and imgcodecs. For the L4 runs, TensorRT CU13 packages and bindings were 10.16.1.11. The optional scheduler revision was `ae2588566923b809151959c34ea5e6a2ae1dfa36`. The original Rust baseline used `robotics-core` native revision `371fdb0fa33d0849efecedf61e1ce09485b44727`. The public standalone build needs neither sibling.
 
 ```bash
 uv sync --project solvers/da3 --locked --extra gpu
 sh native/build_lane.sh "$PWD/lane"
-SLAM_LANE="$PWD/lane" PYTHONPATH=src uv run --project solvers/da3 --no-sync pytest -q tests/test_dual.py
-PYTHONPATH=src uv run --project solvers/da3 --no-sync python scripts/benchmark_tum.py --device cuda --warmup --stride 1 \
+SLAM_LANE="$PWD/lane" uv run --project solvers/da3 --no-sync solvers/da3/run.py -m pytest -q tests/test_dual.py
+uv run --project solvers/da3 --no-sync solvers/da3/run.py scripts/benchmark_tum.py --device cuda --warmup --stride 1 \
   --download --sequences freiburg1_xyz --max-frames 40 --batched-graph \
   --revision e08cab65ca0ec38e7826075418411ab90cab4da3 \
   --local-engine ./lane --local-policy adaptive --output reports/local-smoke
