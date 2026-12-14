@@ -153,3 +153,6 @@ uv run --no-sync pyrefly check
 motion-capture poses or sensor depth. `scripts/benchmark_tum.py` owns downloads,
 checkpoint selection and CPU thread limits. See [BENCHMARKS.md](BENCHMARKS.md).
 
+
+
+For the opt-in independent pose process, see [local odometry and mapping](LOCAL_ODOMETRY.md). The original architecture remains available.
