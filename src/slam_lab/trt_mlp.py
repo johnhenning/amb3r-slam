@@ -97,6 +97,49 @@ class Executor:
         return result
 
 
+class CapturedMLP:
+    """Single immutable TensorRT context per graph. Warm up before workers start."""
+
+    def __init__(self, owner: Executor, x: torch.Tensor, weights: dict[str, torch.Tensor]) -> None:
+        self.owner = owner
+        self.context = owner.engine.create_execution_context()
+        self.weights = weights
+        self.calls = 0
+        stream = owner.stream
+        stream.wait_stream(torch.cuda.current_stream())
+        with torch.cuda.stream(stream):
+            self.input = x.reshape(-1, WIDTH).to(torch.float16).contiguous().clone()
+            self.output = torch.empty_like(self.input)
+            x.record_stream(stream)
+            if not self.context.set_input_shape("x", tuple(self.input.shape)):
+                raise RuntimeError("Invalid graph shape")
+            for name, tensor in {"x": self.input, "out": self.output, **weights}.items():
+                if not self.context.set_tensor_address(name, tensor.data_ptr()):
+                    raise RuntimeError(f"Invalid graph binding {name}")
+            # Flush deferred shape updates outside capture.
+            if not self.context.execute_async_v3(stream.cuda_stream):
+                raise RuntimeError("TensorRT graph warmup failed")
+            self.graph = torch.cuda.CUDAGraph()
+            with torch.cuda.graph(self.graph, stream=stream):
+                if not self.context.execute_async_v3(stream.cuda_stream):
+                    raise RuntimeError("TensorRT capture failed")
+
+    def run(self, x: torch.Tensor) -> torch.Tensor:
+        caller = torch.cuda.current_stream()
+        stream = self.owner.stream
+        stream.wait_stream(caller)
+        with torch.cuda.stream(stream):
+            self.input.copy_(x.reshape(-1, WIDTH))
+            x.record_stream(stream)
+            self.graph.replay()
+            # Caller owns the result even when it is already FP16.
+            result = self.output.reshape_as(x).to(dtype=x.dtype, copy=True)
+        caller.wait_stream(stream)
+        result.record_stream(caller)
+        self.calls += 1
+        return result
+
+
 class FeedForward(nn.Module):
     def __init__(self, original: nn.Module, executor: Executor) -> None:
         super().__init__()
@@ -107,6 +150,8 @@ class FeedForward(nn.Module):
         ):
             raise ValueError("Expected eval-mode DINO GELU MLP")
         self.executor = executor
+        self.capture_next = False
+        self.graph: CapturedMLP | None = None
         if not isinstance(original.fc1, nn.Linear) or not isinstance(original.fc2, nn.Linear):
             raise ValueError("Expected linear projections")
         self.weights = {}
@@ -121,7 +166,43 @@ class FeedForward(nn.Module):
             self.weights[name] = t.detach().half().contiguous()
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
+        if self.capture_next:
+            self.capture_next = False
+            expected = self.executor.run(x, self.weights)
+            candidate = CapturedMLP(self.executor, x, self.weights)
+            actual = candidate.run(x)
+            torch.testing.assert_close(actual, expected, atol=0.002, rtol=0.002)
+            self.graph = candidate
+            return actual
+        if (
+            self.graph is not None
+            and x.device == self.graph.input.device
+            and x.shape[-1] == WIDTH
+            and x.numel() == self.graph.input.numel()
+        ):
+            return self.graph.run(x)
         return self.executor.run(x, self.weights)
+
+
+def arm_graphs(model: nn.Module) -> None:
+    targets = [m for m in model.modules() if isinstance(m, FeedForward)]
+    if len(targets) != 12 or any(m.graph is not None for m in targets):
+        raise ValueError("Expected twelve uncaptured TensorRT blocks")
+    for m in targets:
+        m.capture_next = True
+
+
+def graph_stats(model: nn.Module) -> dict[str, int]:
+    graphs = [
+        m.graph for m in model.modules() if isinstance(m, FeedForward) and m.graph is not None
+    ]
+    if len(graphs) != 12:
+        raise RuntimeError("Incomplete graph capture")
+    return {
+        "blocks": len(graphs),
+        "rows": int(graphs[0].input.shape[0]),
+        "replays_excluding_probes": sum(g.calls - 1 for g in graphs),
+    }
 
 
 @torch.inference_mode()

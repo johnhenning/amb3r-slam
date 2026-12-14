@@ -64,6 +64,11 @@ def run(stack: ExitStack) -> None:
         action="store_true",
         help="Decode released images on the scheduler thread and pass through a bounded Rust FIFO",
     )
+    parser.add_argument(
+        "--trt-graphs",
+        action="store_true",
+        help="Capture the four-view frontend MLPs during warm-up",
+    )
     parser.add_argument("--overlap-keys", action="store_true")
     parser.add_argument("--native-tracker", type=Path)
     parser.add_argument("--local-engine", type=Path, help="Native two-process tracking executable")
@@ -94,6 +99,8 @@ def run(stack: ExitStack) -> None:
     parser.add_argument("--async-backend", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument("--max-pending-windows", type=int, default=2)
     args = parser.parse_args()
+    if args.trt_graphs and not (args.trt_mlp and args.warmup):
+        parser.error("Graph replay requires --trt-mlp --warmup")
     if args.trt_mlp and args.device != "cuda":
         parser.error("TensorRT requires --device cuda")
     dual = None
@@ -253,6 +260,16 @@ def run(stack: ExitStack) -> None:
         if gpu is not None:
             torch.cuda.synchronize()
         metadata["warmup_s"] = time.perf_counter() - started
+    if args.trt_graphs:
+        from slam_lab.trt_mlp import arm_graphs, graph_stats
+
+        started = time.perf_counter()
+        arm_graphs(frontend.model)
+        probe = np.random.default_rng(1).integers(0, 256, (480, 640, 3), dtype=np.uint8)
+        frontend.reconstruct([Frame(i, i / 30, np.roll(probe, i * 4, axis=1)) for i in range(4)])
+        torch.cuda.synchronize()
+        metadata["tensorrt"]["graphs"] = graph_stats(frontend.model)
+        metadata["tensorrt"]["capture_and_verify_s"] = time.perf_counter() - started
     config = SlamConfig(window=12, stride=3, batched_graph=args.batched_graph)
     args.output.mkdir(parents=True)
     (args.output / "environment.json").write_text(json.dumps(metadata, indent=2))
@@ -294,6 +311,10 @@ def run(stack: ExitStack) -> None:
                     max_pending_windows=args.max_pending_windows,
                 )
             )
+    if args.trt_graphs:
+        from slam_lab.trt_mlp import graph_stats
+
+        metadata["tensorrt"]["graphs"] = graph_stats(frontend.model)
     write_report(args.output, results, metadata)
     print(f"Report: {args.output / 'README.md'}")
 
