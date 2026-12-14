@@ -1,5 +1,7 @@
 # SLAM Lab
 
+Use the [method registry](docs/METHODS.md) to list adapters, replay a dataset or add a plugin.
+
 This library supports SLAM and state-estimation experiments with [calibrated sensor streams](docs/APPROACHES.md), [inertial and GNSS estimation](docs/INERTIAL.md), [visual-inertial methods](docs/EUROC.md), [VGGT-SLAM](docs/VGGT_REPLAY.md), [LiDAR](docs/LIDAR.md) and [event cameras](docs/EVENTS.md). Start with the [method status table](docs/METHOD_ROADMAP.md) and [measured results](docs/VERIFICATION.md). See the [map reuse research plan](docs/MAP_REUSE.md) for cross-session localization.
 
 See the [robotics system design](docs/ROBOTICS_ARCHITECTURE.md) for component boundaries, diagrams and integration milestones.

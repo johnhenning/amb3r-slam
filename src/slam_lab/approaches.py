@@ -22,6 +22,7 @@ class AmberApproach:
         asynchronous: bool = True,
         max_pending_windows: int = 2,
     ) -> None:
+        self.execution_mode = "concurrent" if asynchronous else "sequential"
         self.system = SlamSystem(
             frontend,
             backend,

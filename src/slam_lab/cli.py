@@ -161,8 +161,48 @@ def main(argv: Sequence[str] | None = None) -> None:
     pseudo.add_argument("--model", choices=["da3", "torch"], default="torch")
     pseudo.add_argument("--device", default="cpu")
     pseudo.add_argument("--resolution", type=int, default=504)
+    catalog = commands.add_parser("methods", help="List replay methods and their requirements")
+    replay_cmd = commands.add_parser("replay", help="Run a registered method on recorded data")
+    for cmd in (catalog, replay_cmd):
+        cmd.add_argument(
+            "--plugin",
+            action="append",
+            default=[],
+            metavar="MODULE:PROVIDER",
+            help="Load trusted Python code (repeatable)",
+        )
+    replay_cmd.add_argument("--method", required=True)
+    replay_cmd.add_argument("--data", type=Path, required=True)
+    replay_cmd.add_argument("--output", type=Path, required=True)
+    replay_cmd.add_argument("--config", type=Path, help="Method options as a JSON object")
+    replay_cmd.add_argument("--stride", type=int)
+    replay_cmd.add_argument("--max-frames", type=int)
     args = parser.parse_args(argv)
-    if args.command == "synthetic":
+    if args.command in ("methods", "replay"):
+        from .methods import builtins, replay
+
+        registry = builtins()
+        try:
+            for provider in args.plugin:
+                registry.load(provider)
+            if args.command == "methods":
+                result = {"methods": registry.describe()}
+            else:
+                method = registry.get(args.method)
+                config = json.loads(args.config.read_text()) if args.config else {}
+                if not isinstance(config, dict):
+                    parser.error("Expected a JSON object")
+                result = replay(
+                    method,
+                    args.data,
+                    args.output,
+                    config=config,
+                    stride=args.stride,
+                    max_frames=args.max_frames,
+                )
+        except (ValueError, OSError, ImportError, AttributeError, TypeError) as error:
+            parser.error(str(error))
+    elif args.command == "synthetic":
         from .learning.data import synthetic_dataset
 
         result = {"manifest": str(synthetic_dataset(args.output, args.frames, args.size))}

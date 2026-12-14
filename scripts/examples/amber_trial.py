@@ -5,18 +5,10 @@ import json
 from dataclasses import asdict
 from pathlib import Path
 
-from slam_lab.adapters import DA3Model, TorchModel
-from slam_lab.approaches import AmberApproach
 from slam_lab.backend import SlamConfig
 from slam_lab.benchmark import sha256_file
 from slam_lab.experiments import run_experiment
-from slam_lab.types import GeometryModel
-
-
-def load(path: Path) -> GeometryModel:
-    if path.is_dir():
-        return DA3Model(str(path.resolve()), "cpu", 168)
-    return TorchModel(path)
+from slam_lab.methods.local import amber, checkpoint_files
 
 
 def main() -> None:
@@ -32,16 +24,17 @@ def main() -> None:
     if args.output.exists():
         parser.error("Choose a new output directory")
     path = args.checkpoint
-    files = [path / "config.json", path / "model.safetensors"] if path.is_dir() else [path]
-    if not all(p.is_file() for p in files):
-        parser.error("Provide local weights before running this example")
+    try:
+        files = checkpoint_files(path)
+    except ValueError as exc:
+        parser.error(str(exc))
     hashes = {p.name: sha256_file(p) for p in files}
-    frontend, backend = load(path), load(path)
     config = SlamConfig(window=12, stride=3)
+    options = {"checkpoint": str(path), "window": config.window, "stride": config.stride}
     result = run_experiment(
         args.data,
         args.output,
-        lambda output: AmberApproach(output, frontend, backend, config),
+        lambda output: amber(output, None, options),
         approach="amb3r-slam",
         revision=args.revision,
         config={"execution_mode": "concurrent", "slam": asdict(config)},
