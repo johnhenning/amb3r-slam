@@ -66,6 +66,11 @@ def run(stack: ExitStack) -> None:
     )
     parser.add_argument("--overlap-keys", action="store_true")
     parser.add_argument("--native-tracker", type=Path)
+    parser.add_argument("--local-engine", type=Path, help="Native two-process tracking executable")
+    parser.add_argument("--local-policy", choices=["fixed", "adaptive"])
+    parser.add_argument("--local-backend", choices=["resident", "incremental"])
+    parser.add_argument("--local-minimum", type=int)
+    parser.add_argument("--local-cpu", type=int)
     parser.add_argument("--keyframe-interval", type=int, default=16)
     parser.add_argument("--stride", type=int, default=10, help="Sample every Nth RGB frame")
     parser.add_argument("--batched-graph", action="store_true")
@@ -91,6 +96,45 @@ def run(stack: ExitStack) -> None:
     args = parser.parse_args()
     if args.trt_mlp and args.device != "cuda":
         parser.error("TensorRT requires --device cuda")
+    dual = None
+    if args.local_engine:
+        from slam_lab.dual import DualPlan
+        from slam_lab.resident import ResidentBackend, incremental
+
+        if any(
+            (
+                args.pipeline,
+                args.native_tracker,
+                args.native_schedule,
+                args.rust_rgb,
+                args.paced,
+                args.overlap_keys,
+                args.async_flow,
+            )
+        ):
+            parser.error(
+                "Local engine owns tracking, ingress and pacing. Choose a single architecture."
+            )
+        if not args.local_engine.is_file():
+            parser.error("Missing local engine")
+        try:
+            dual = DualPlan(
+                args.local_engine,
+                args.local_policy or "adaptive",
+                args.keyframe_interval,
+                min(5, args.keyframe_interval)
+                if args.local_minimum is None
+                else args.local_minimum,
+                -1 if args.local_cpu is None else args.local_cpu,
+                incremental if args.local_backend == "incremental" else ResidentBackend,
+            )
+        except ValueError as error:
+            parser.error(str(error))
+    elif any(
+        x is not None
+        for x in (args.local_policy, args.local_backend, args.local_minimum, args.local_cpu)
+    ):
+        parser.error("Local options require --local-engine")
     tracker = NativeTracker(args.native_tracker) if args.native_tracker else None
     if args.keyframe_interval < 2:
         parser.error("keyframe interval must be at least two")
@@ -216,6 +260,25 @@ def run(stack: ExitStack) -> None:
     with threadpool_limits(limits=args.threads):
         for name in args.sequences:
             directory = args.data / f"rgbd_dataset_{name}"
+            if dual is not None:
+                from slam_lab.dual import run_dual_sequence
+
+                results.append(
+                    run_dual_sequence(
+                        directory,
+                        args.output / directory.name,
+                        frontend,
+                        backend,
+                        config,
+                        plan=dual,
+                        stride=args.stride,
+                        max_frames=args.max_frames,
+                        gpu=sampler,
+                        asynchronous=args.async_backend,
+                        max_pending_windows=args.max_pending_windows,
+                    )
+                )
+                continue
             results.append(
                 run_tum_sequence(
                     directory,
