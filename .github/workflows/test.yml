@@ -27,6 +27,8 @@ jobs:
       - name: Exercise native tracking against system OpenCV
         run: |
           sudo apt-get update -qq
-          sudo apt-get install --no-install-recommends -y libopencv-video-dev libopencv-calib3d-dev
+          sudo apt-get install --no-install-recommends -y libopencv-video-dev libopencv-calib3d-dev libopencv-imgcodecs-dev
           sh native/build.sh "$PWD/track.so"
           SLAM_TRACKER="$PWD/track.so" uv run --no-sync pytest -q tests/test_hybrid.py
+          sh native/build_lane.sh "$PWD/lane"
+          SLAM_LANE="$PWD/lane" uv run --no-sync pytest -q tests/test_dual.py

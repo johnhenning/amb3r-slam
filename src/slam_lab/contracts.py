@@ -94,6 +94,13 @@ class GraphReport(TypedDict):
 
 
 class RunStatistics(TypedDict):
+    late_30hz: NotRequired[int]
+    missed_30hz: NotRequired[int]
+    lost_frames: NotRequired[int]
+    tracking_coverage: NotRequired[float]
+    cold_ms: NotRequired[float]
+    warm_missed_30hz: NotRequired[int]
+    warm_p99_ms: NotRequired[float]
     rust_rgb: NotRequired[bool]
     async_flow: NotRequired[bool]
     deferred_key_frames: NotRequired[int]
