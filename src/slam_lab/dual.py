@@ -41,28 +41,41 @@ class DualPlan:
     minimum: int = 5
     cpu: int = -1
     mapper: Mapper = ResidentBackend
+    on_pose: Callable[[int, float, Array | None], None] | None = None
 
     def __post_init__(self) -> None:
-        if self.policy not in {"fixed", "adaptive"} or self.cpu < -1:
+        if self.policy not in {"fixed", "adaptive", "bootstrap"} or self.cpu < -1:
             raise ValueError("Invalid refresh policy or CPU")
         if self.interval < 2 or not 1 <= self.minimum <= self.interval:
             raise ValueError("Invalid refresh bounds")
 
 
-def _receive(stream: socket.socket, count: int) -> Array:
-    # Fixed records. EOF terminates on both clean exit and a failed child.
+def _receive(stream: socket.socket, samples: Samples, plan: DualPlan) -> tuple[Array, Array]:
+    # Consume each fixed record as soon as it arrives. Keep draining the
+    # native stream after a subscriber error, then propagate that error.
+    packets = np.empty((len(samples), 18))
+    arrivals = np.empty(len(samples), dtype=np.int64)
+    failure = None
     with stream.makefile("rb") as reader:
-        payload = reader.read()
-    if len(payload) != count * 18 * 8:
-        raise RuntimeError("Incomplete pose stream")
-    packets = np.frombuffer(payload, dtype="=f8").reshape(count, 18)
-    if (
-        not np.isfinite(packets).all()
-        or not np.array_equal(packets[:, 0], np.arange(count))
-        or not np.isin(packets[:, 1], [0, 1]).all()
-    ):
-        raise RuntimeError("Invalid pose stream")
-    return packets
+        for i, (stamp, _) in enumerate(samples):
+            payload = reader.read(18 * 8)
+            arrivals[i] = time.clock_gettime_ns(time.CLOCK_MONOTONIC)
+            if len(payload) != 18 * 8:
+                raise RuntimeError("Incomplete pose stream")
+            row = np.frombuffer(payload, dtype="=f8")
+            if row[0] != i or row[1] not in (0, 1) or not np.isfinite(row).all():
+                raise RuntimeError("Invalid pose stream")
+            packets[i] = row
+            if plan.on_pose is not None and failure is None:
+                try:
+                    plan.on_pose(i, stamp, row[2:].reshape(4, 4).copy() if row[1] else None)
+                except Exception as error:
+                    failure = error
+        if reader.read(1):
+            raise RuntimeError("Surplus pose stream")
+    if failure is not None:
+        raise failure
+    return packets, arrivals
 
 
 def _serve(memory: mmap.mmap, channel: socket.socket, geometry: Geometry, count: int) -> list[int]:
@@ -144,11 +157,11 @@ def replay(
             publisher.close()
             worker.close()
             try:
-                receiver = executor.submit(_receive, poses, len(samples))
+                receiver = executor.submit(_receive, poses, samples, plan)
                 keys = _serve(memory, control, geometry, len(samples))
                 if child.wait(timeout=5):
                     raise RuntimeError("Native worker failed")
-                packets = receiver.result(timeout=5)
+                packets, arrivals = receiver.result(timeout=5)
             finally:
                 if child.poll() is None:
                     child.kill()
@@ -165,6 +178,20 @@ def replay(
         or np.any(rows["ready_ns"] < rows["decoded_ns"])
     ):
         raise RuntimeError("Invalid native trace")
+    # Clock sample precedes publication by one clock read, making this
+    # a conservative estimate of cross-process delivery latency.
+    transfer = arrivals - rows["monotonic_ns"]
+    if (transfer < 0).any():
+        raise RuntimeError("Invalid IPC clock")
+    delivered = rows["publication_ns"] + transfer
+    np.savetxt(
+        output / "subscriber.csv",
+        np.column_stack([rows["index"], transfer, delivered]),
+        fmt="%d",
+        header="index,transfer_ns,delivered_ns",
+        comments="",
+        delimiter=",",
+    )
     return packets, np.asarray(keys), rows
 
 
@@ -207,6 +234,15 @@ def score(rows: Array, output: Path, stats: RunStatistics) -> None:
         warm_missed_30hz=int(misses[1:].sum()),
         warm_p99_ms=float(np.percentile((ready - release)[1:] * 1000, 99)),
     )
+    if (output / "subscriber.csv").is_file():
+        delivered = np.loadtxt(
+            output / "subscriber.csv", skiprows=1, delimiter=",", dtype=np.int64
+        )[:, 2]
+        delays = delivered - rows["release_ns"]
+        stats.update(
+            subscriber_missed_30hz=int(np.count_nonzero((delays * 30 >= 1_000_000_000) | lost)),
+            subscriber_p99_ms=float(np.percentile(delays, 99) * 1e-6),
+        )
     next_misses = (ready[:-1] >= release[1:]) | lost[:-1]
     stats.update(
         missed_deadlines=int(next_misses.sum()), deadline_miss_fraction=float(next_misses.mean())

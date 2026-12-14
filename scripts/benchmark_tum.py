@@ -72,7 +72,7 @@ def run(stack: ExitStack) -> None:
     parser.add_argument("--overlap-keys", action="store_true")
     parser.add_argument("--native-tracker", type=Path)
     parser.add_argument("--local-engine", type=Path, help="Native two-process tracking executable")
-    parser.add_argument("--local-policy", choices=["fixed", "adaptive"])
+    parser.add_argument("--local-policy", choices=["fixed", "adaptive", "bootstrap"])
     parser.add_argument("--local-backend", choices=["resident", "incremental"])
     parser.add_argument("--local-minimum", type=int)
     parser.add_argument("--local-cpu", type=int)
@@ -257,6 +257,10 @@ def run(stack: ExitStack) -> None:
         started = time.perf_counter()
         for model in (frontend, backend):
             model.reconstruct(frames)
+        if dual and dual.policy == "bootstrap":
+            # Match both the initial view count and TUM sensor dimensions.
+            first = np.random.default_rng(2).integers(0, 256, (480, 640, 3), dtype=np.uint8)
+            frontend.reconstruct([Frame(0, 0.0, first)])
         if gpu is not None:
             torch.cuda.synchronize()
         metadata["warmup_s"] = time.perf_counter() - started

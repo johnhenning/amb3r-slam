@@ -11,6 +11,7 @@
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <thread>
+#include <time.h>
 #include <unistd.h>
 #ifdef __linux__
 #include <sched.h>
@@ -26,7 +27,7 @@ using Ns=std::chrono::nanoseconds;
 using Time=long long;
 struct Sample { Time release; std::string file; };
 struct Row {
-    Time start=0, decoded=0, ready=0;
+    Time start=0, decoded=0, ready=0, publication=0, monotonic=0;
     int geometry=-1, submitted=0, cap=0, valid=0;
     Health health;
     Pose pose=Pose::eye();
@@ -90,7 +91,7 @@ int run(int argc,char** argv) {
     cv::setRNGSeed(0);
     int pub=std::stoi(argv[5]), limit=std::stoi(argv[6]), minimum=std::stoi(argv[7]),cpu=std::stoi(argv[8]);
     std::string policy=argv[9];
-    if (limit<2 || minimum<1 || (policy!="adaptive" && policy!="fixed"))
+    if (limit<2 || minimum<1 || (policy!="adaptive" && policy!="fixed" && policy!="bootstrap"))
         throw std::invalid_argument("policy or intervals");
     if (cpu>=0) {
 #ifdef __linux__
@@ -131,23 +132,29 @@ int run(int argc,char** argv) {
         auto bgr=cv::imread(input[i].file,cv::IMREAD_COLOR);
         if (bgr.empty()) throw std::runtime_error("decode failed");
         row.decoded=now();
-        bridge.receive(anchor,false);
+        // The first camera defines the local origin. In bootstrap mode its
+        // depth is only required at the first relative-motion solve.
+        bridge.receive(anchor,i==1 && anchor.index<0);
         row.geometry=anchor.index;
         // A reduced feature budget is explicit. Never relax the geometric gate.
-        row.cap=policy=="adaptive" && row.decoded-input[i].release>18000000?144:240;
+        row.cap=policy!="fixed" && row.decoded-input[i].release>18000000?144:240;
         row.valid=tracker.push(bgr,anchor,row.health,row.cap);
         row.pose=tracker.pose;
-        if (row.valid && (i==0 || (policy=="adaptive"?
+        if (row.valid && (i==0 || (policy!="fixed"?
                 policy_state.due(i-submitted,row.health):i-submitted>=limit)) && !bridge.busy()) {
             bridge.send_key(bgr,i,row.pose);
             submitted=i;
             policy_state.submitted();
             row.submitted=1;
-            if (!i) bridge.receive(anchor,true); // cold initialization is scored
+            if (!i && policy!="bootstrap") bridge.receive(anchor,true);
         }
         // One complete timestamped estimate or explicit loss per stream record.
         double packet[18]={double(i),double(row.valid)};
         if (row.valid) std::copy_n(row.pose.val,16,packet+2);
+        timespec stamp{};
+        if (clock_gettime(CLOCK_MONOTONIC,&stamp)) throw std::runtime_error("monotonic clock");
+        row.monotonic=stamp.tv_sec*1000000000LL+stamp.tv_nsec;
+        row.publication=now();
         if (send(pub,packet,sizeof(packet),MSG_DONTWAIT)!=sizeof(packet))
             throw std::runtime_error("pose subscriber fell behind");
         row.ready=now();
@@ -168,13 +175,13 @@ int run(int argc,char** argv) {
 #endif
     bridge.receive(anchor,true);
     std::ofstream out(argv[2]);
-    out<<"index,release_ns,start_ns,decoded_ns,ready_ns,geometry,submitted,cap,valid,tracks,inliers,coverage,motion,residual\n";
+    out<<"index,release_ns,start_ns,decoded_ns,ready_ns,geometry,submitted,cap,valid,tracks,inliers,coverage,motion,residual,publication_ns,monotonic_ns\n";
     for (size_t i=0;i<rows.size();++i) {
         auto& r=rows[i];
         out<<i<<','<<input[i].release<<','<<r.start<<','<<r.decoded<<','<<r.ready<<','
            <<r.geometry<<','<<r.submitted<<','<<r.cap<<','<<r.valid<<','<<r.health.tracks
            <<','<<r.health.inliers<<','<<r.health.coverage<<','<<r.health.motion
-           <<','<<r.health.residual<<'\n';
+           <<','<<r.health.residual<<','<<r.publication<<','<<r.monotonic<<'\n';
     }
     out.close();
     if (!out || send(std::stoi(argv[4]),"E",1,0)!=1) throw std::runtime_error("trace or completion failed");
