@@ -306,7 +306,7 @@ class HierarchicalBackend:
                 return None
         return Edge(a.index, b.index, edge, kind=kind)
 
-    def _lidar_local(self, current: Submap, previous: Submap | None) -> None:
+    def _lidar_local(self, current: Submap) -> None:
         """Camera-frame scans and sequential ICP replace visual odometry locally.
 
         Reference implementation uses point-to-point ICP, not full KISS-ICP.
@@ -349,27 +349,21 @@ class HierarchicalBackend:
             raise ValueError("Prepared submaps must be integrated in order")
         previous = self._load(self.count - 1) if self.count else None
         if self.config.lidar:
-            self._lidar_local(current, previous)
+            self._lidar_local(current)
         if previous is None:
             p = current.poses[0]
-            origin = Sim3(1.0, p[:3, :3], p[:3, 3]).inverse()
+            self.graph.nodes.append(Sim3(1.0, p[:3, :3], p[:3, 3]).inverse())
         else:
-            edge = self._align(current, previous)
-            origin = self.graph.nodes[-1] @ edge
-        self.graph.nodes.append(origin)
-        for offset in (1, 2):
-            if self.count >= offset:
-                earlier = self._load(self.count - offset)
-                if set(earlier.ids) & set(current.ids):
-                    measurement = self._align(current, earlier)
-                    self.graph.add_edge(
-                        Edge(
-                            earlier.index,
-                            self.count,
-                            measurement,
-                            kind=f"span-{offset}",
-                        )
-                    )
+            # Node initialization and the adjacent edge share one measurement.
+            adjacent = self._align(current, previous)
+            self.graph.nodes.append(self.graph.nodes[-1] @ adjacent)
+            if set(previous.ids) & set(current.ids):
+                self.graph.add_edge(Edge(previous.index, self.count, adjacent, kind="span-1"))
+        if self.count >= 2:
+            earlier = self._load(self.count - 2)
+            if set(earlier.ids) & set(current.ids):
+                measurement = self._align(current, earlier)
+                self.graph.add_edge(Edge(earlier.index, self.count, measurement, kind="span-2"))
         self._persist(current)
         if self.config.enable_long_context and (self.count + 1) % self.config.long_every == 0:
             first = max(0, self.count + 1 - self.config.long_window)

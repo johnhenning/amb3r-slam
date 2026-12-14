@@ -56,3 +56,25 @@ def test_failed_persistence(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
         for i in range(4):
             core.push(Frame(i, i / 30, np.zeros((32, 32, 3), np.uint8)))
     assert core.closed
+
+
+def test_one_alignment_per_span(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Adjacent submaps use the same transform for initialization and the span-1 edge."""
+    from slam_lab import backend
+    from slam_lab.geometry import Sim3
+
+    align = backend.align_submaps
+    pairs: list[tuple[int, int]] = []
+
+    def measure(source: Submap, target: Submap, metric: bool = False) -> Sim3:
+        pairs.append((target.index, source.index))
+        return align(source, target, metric)
+
+    monkeypatch.setattr(backend, "align_submaps", measure)
+    cfg = SlamConfig(window=6, stride=1, enable_long_context=False, enable_loops=False)
+    with SlamSystem(OracleModel(), OracleModel(), tmp_path, cfg, asynchronous=False) as core:
+        for j in range(12):
+            core.push(Frame(j, j / 30, np.zeros((32, 32, 3), np.uint8)))
+    edges = core.backend.graph.edges
+    assert {edge.kind for edge in edges} == {"span-1", "span-2"}
+    assert pairs == [(edge.i, edge.j) for edge in edges]
