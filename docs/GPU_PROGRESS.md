@@ -377,3 +377,82 @@ cross-repository setup and scoring. The corresponding Mac trial root is
 from kernel timings. Next test earlier anchor requests driven by geometric
 support and evaluate the trade-off on a held-out route, with the same
 coverage and accuracy checks. No hard real-time guarantee.
+
+
+## Independent local odometry
+
+The new [process architecture and replay commands](LOCAL_ODOMETRY.md) sit alongside all original presets. Merged after Mac checks and Linux CI in dependency order, #64–66 added resident mapping, native tracking and the process bridge. #67 added the sensor control, #68 graph replay, #69 live delivery, #70 delayed inertial corrections, #71 comparison tools, #72 first-flow overlap and #73 optional Rust downstream delivery. All implementation PRs retained the existing defaults.
+
+### 2026-12-13 L4 campaign
+
+One Colab L4, driver 580.82.07, CUDA 13.0, PyTorch 2.14.0+cu130, TensorRT 10.16.1.11, Python 3.12.3, 23,659,151,360 bytes VRAM and about 236 GiB free on arrival. The Mac mini used Colab ADC and SSH. All 21 invocations including three 40-frame smokes were retrieved locally before termination. Remaining assignments were zero. Balance changed from 595.42 to 594.78 units. No premium GPU.
+
+The 18 complete trials used seed 0, DA3-Small revision `e08cab65ca0ec38e7826075418411ab90cab4da3`, resolution 168, batched graph, two library threads, original timestamps, stride one and RGB only. Each replay ran in a fresh process. Scores were checked against Mac RGB hashes, source ground truth and saved trajectories in both SE(3) and Sim(3). All runs emitted one estimate per input. This is a rescore of the same trials. Independent reproduction remains open.
+
+Misses include frame zero and the last frame, with 33.333… ms measured from release. Rx counts failures through receipt, where instrumented. Latencies in ms are release to native publication for the process architecture and release to the returned pose for the Rust-assisted legacy path. Errors in cm are separately aligned Sim(3) trajectory RMSE. FPS includes pacing and drain. J/frame is a sampled whole-device estimate.
+
+| Route | Configuration | Misses | Next | Rx | p50 | p95 | p99 | Online | Corrected | FPS | J/frame |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| xyz | Rust 1 | 226/798 | 227 | — | 18.81 | 170.45 | 239.31 | 14.93 | 14.08 | 29.24 | 1.08 |
+| xyz | Rust 2 | 211/798 | 211 | — | 18.26 | 158.86 | 226.87 | 14.65 | 13.68 | 29.08 | 1.12 |
+| xyz | Adaptive 1 | 7/798 | 7 | — | 15.16 | 23.61 | 28.95 | 13.87 | 11.97 | 28.76 | 1.16 |
+| xyz | Adaptive 2 | 6/798 | 7 | — | 15.15 | 24.48 | 31.45 | 14.51 | 11.96 | 29.11 | 1.17 |
+| xyz | Fixed | 7/798 | 7 | — | 14.64 | 19.46 | 27.42 | 13.15 | 13.62 | 29.24 | 1.12 |
+| xyz | Incremental | 4/798 | 6 | — | 15.09 | 24.22 | 28.08 | 10.65 | 13.90 | 28.62 | 1.23 |
+| desk | Adaptive | 4/613 | 5 | — | 15.80 | 23.62 | 27.69 | 34.35 | 17.14 | 29.03 | 1.19 |
+| desk | Rust | 330/613 | 334 | — | 44.27 | 272.98 | 380.95 | 27.21 | 18.69 | 28.90 | 1.18 |
+| xyz | Graphs 1 | 2/798 | 2 | 2 | 14.75 | 17.82 | 21.52 | 13.72 | 14.80 | 29.04 | 1.24 |
+| xyz | Graphs 2 | 1/798 | 1 | 1 | 14.69 | 17.62 | 21.45 | 15.18 | 12.48 | 29.19 | 1.25 |
+| xyz | Isolated 1 | 2/798 | 2 | 2 | 14.63 | 17.71 | 20.75 | 11.03 | 13.01 | 28.78 | 1.25 |
+| xyz | Isolated 2 | 2/798 | 2 | 3 | 14.74 | 17.77 | 20.08 | 11.71 | 12.49 | 28.88 | 1.27 |
+| desk | Graphs | 1/613 | 0 | 1 | 14.99 | 18.56 | 21.13 | 30.82 | 16.53 | 28.99 | 1.26 |
+| desk | Isolated | 2/613 | 2 | 2 | 15.09 | 18.47 | 21.30 | 23.57 | 14.02 | 29.12 | 1.26 |
+| xyz | Overlap 1 | 3/798 | 2 | 3 | 14.75 | 18.26 | 24.03 | 15.06 | 11.39 | 28.77 | 1.26 |
+| xyz | Overlap 2 | 4/798 | 3 | 4 | 14.76 | 17.86 | 23.86 | 14.26 | 13.17 | 28.33 | 1.32 |
+| desk | Overlap 1 | 1/613 | 1 | 2 | 15.16 | 18.94 | 22.36 | 36.48 | 16.43 | 29.55 | 1.24 |
+| desk | Overlap 2 | 1/613 | 1 | 1 | 15.07 | 18.63 | 23.93 | 30.34 | 14.67 | 29.07 | 1.26 |
+
+- `reports/l4-dual1`, commit `5e4cbff`. Rust uses the existing native-flow-rust preset. Adaptive and Fixed use resident mapping. Incremental uses adaptive keys and a moving graph suffix. The order was Rust, Adaptive twice, Rust, Fixed, Incremental on xyz, then Adaptive and Rust on desk.
+- `reports/l4-dual2`, commit `2f30996`. Isolated uses bootstrap and separate CPU placement. Graphs additionally captures the hot frontend TensorRT blocks. The order was Graphs, Isolated, Graphs, Isolated on xyz, then Graphs and Isolated on desk. For the first xyz graph trial model load was 4.03 s, TensorRT setup 4.45 s, warm-up 0.59 s, capture and verification 0.25 s. The 12 blocks replayed 1,140 times in total, excluding probes.
+- `reports/l4-dual3`, commit `c0bce46`. Overlap is Isolated with deferred depth consumption. Order was xyz, desk, desk, xyz. Across these four trials, publication missed 9 of 2,822 deadlines and receipt missed 10. xyz run 1 averaged 264% CPU across the process tree, sampled peak RSS 3.47 GiB, GPU utilization 5.95% and peak GPU memory 2,466 MiB. The sampling interval was 200 ms and may miss spikes.
+
+All three roots contain raw evidence under `bundle/artifacts`, offline W&B, local MLflow and per-run Plotly. Matched comparisons are under `reports/deadline-comparison-3/{xyz,desk}` on the Mac. Do not commit local orchestration files, engines, inputs or model weights.
+
+**Interpretation.** The process architecture reduced observed deadline misses on both routes. Four misses near initialization appeared in each initial adaptive xyz replay. Neither CUDA graph capture nor deferred first flow produced a consistent additional advantage. Isolating cores and changing warm-up together confounds their individual effects. Desk online accuracy varies substantially and can regress while final corrected accuracy improves. No variant demonstrated a sustained hard 30 Hz guarantee. The old and new paths also differ in how many keyframes they request and what corrections an online consumer sees. These runs do not isolate a language effect.
+
+### Separate Mac controls
+
+- Two registered RGB-D trials per route using the native lane with a fixed three-frame interval, measured sensor calibration and no learned mapper. xyz produced 798 poses each, zero fixed misses both times and SE(3) ATE 7.55 cm. Desk started after 18 RGB frames without past depth, produced 595 poses each, had zero then two misses and SE(3) ATE 9.39 and 9.37 cm. All eligible poses were retained. See `reports/rgbd-local`.
+- Bounded delayed-position fusion passed in-order equivalence tests at and between IMU samples. Three six-second simulated intervals per rate with stationary inputs, a 10 Hz position update delayed 40 ms, and no pacing gave 200 Hz predict p99 of 0.136–0.166 ms and correction p99 of 1.28–3.91 ms. At 1 kHz these were 0.147–0.157 ms and 5.85–6.00 ms. These are synthetic service times only. See `reports/development-v2/lag-timing.json`. A live VIO backend still needs calibrated inputs, ordered updates and independent scheduling.
+
+### Continuation
+
+The target-specific engine PR #74 passed parity on the RTX 3090 Ti and merged. The on-device engine uses commit `3a47715`. Compare the default build, tuned build, graph replay and PyTorch using recorded hardware and inputs. Keep the two architectures selectable. Prioritize reducing desk online drift, full visual loss recovery, recording consumer actuation time, stress testing concurrent perception, and testing with calibrated visual-inertial data. Full-network acceleration, other sensors, hardware-in-the-loop trials and independent reproduction remain open. Do not use a smoothed pose or an uncalibrated monocular position as a live metric fix.
+
+
+## RTX 3090 Ti validation
+
+A separate Ubuntu host ran the same two TUM routes on an RTX 3090 Ti with 24,564 MiB, driver 580.196.07, CUDA 13.0, PyTorch 2.14.0+cu130, TensorRT 10.16.1.11 and OpenCV 4.10. CPU 0 served local tracking and the mapper used CPUs 1–3 and 5–7. CPU 4 is the sibling of CPU 0. The locked source at `c0bce46` supplied the first default and PyTorch runs. The engine worktree at `3a47715` used the same uv lock, compiled lane, scheduler, GPU, checkpoint, resolution, seed, bootstrap and two-thread limits. Local package extraction supplied OpenCV without global installation.
+
+The level-5 build targeted 436 rows. It passed numerical checks on all 24 blocks with maximum relative L2 of 0.000503. Building and verifying took 8.55 s. Loading and rechecking this engine took 0.18–0.22 s. Saving the engine does not embed DA3 weights. These commands accelerate only the DINO MLPs. One first-block diagnostic used 4 × 109 × 384 synthetic inputs and real weights, with 12 alternating rounds of 250 calls. Median synchronized wall time per call was 126.7 µs for the separately built level-2 engine, 152.6 µs for level 5 and 68.5 µs for level 5 with graph replay. Exclude this diagnostic and three short smoke checks from route scores.
+
+The table uses the L4 definitions. Misses agreed at publication and subscriber arrival. The initial default level-2 engine was ephemeral. Cached L2 and L2 graphs used a separate saved level-2 build. Tuned and Graphs used the same saved level-5 engine without and with graph replay respectively. Trial order was Default, PyTorch 1, Tuned 1, Graphs 1, PyTorch 2, Graphs 2, Tuned 2, both desk trials, L2 graphs 1, Cached L2 and L2 graphs 2.
+
+| Route | Configuration | Misses | Next | p50 | p95 | p99 | Online | Corrected | FPS | J/frame |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| xyz | Cached L2 | 4/798 | 2 | 9.18 | 15.71 | 20.63 | 12.94 | 13.40 | 29.56 | 3.49 |
+| xyz | L2 graphs 1 | 2/798 | 2 | 9.24 | 16.03 | 18.58 | 9.33 | 12.82 | 29.32 | 3.49 |
+| xyz | L2 graphs 2 | 4/798 | 2 | 9.13 | 15.57 | 22.63 | 13.60 | 12.77 | 29.12 | 3.56 |
+| xyz | PyTorch 1 | 6/798 | 5 | 9.17 | 17.23 | 23.84 | 11.60 | 13.06 | 29.06 | 3.41 |
+| xyz | PyTorch 2 | 2/798 | 3 | 9.11 | 16.12 | 22.15 | 13.67 | 13.80 | 29.17 | 3.52 |
+| xyz | Default TRT | 4/798 | 4 | 9.14 | 16.25 | 19.80 | 10.97 | 13.37 | 28.95 | 3.43 |
+| xyz | Tuned 1 | 5/798 | 3 | 9.11 | 16.54 | 22.08 | 12.54 | 12.99 | 29.63 | 3.43 |
+| xyz | Tuned 2 | 4/798 | 4 | 9.19 | 16.43 | 21.54 | 12.78 | 13.89 | 29.28 | 3.51 |
+| xyz | Graphs 1 | 7/798 | 7 | 9.26 | 15.88 | 26.45 | 11.22 | 14.29 | 29.54 | 3.47 |
+| xyz | Graphs 2 | 2/798 | 3 | 9.09 | 15.93 | 19.78 | 11.71 | 14.89 | 29.22 | 3.54 |
+| desk | Tuned | 2/613 | 1 | 9.39 | 15.36 | 22.13 | 34.77 | 16.26 | 29.48 | 3.48 |
+| desk | Graphs | 3/613 | 3 | 9.32 | 15.88 | 23.14 | 30.48 | 16.96 | 29.43 | 3.49 |
+
+**Finding.** All 9,206 input frames produced poses. Forty-five missed the fixed deadline. The late group had median decode time 22.93 ms versus 4.68 ms for on-time frames, with wake-up delay 0.146 versus 0.091 ms. The remaining decode-to-publication work also increased from 4.40 to 11.98 ms. All late frames already used the smaller feature budget. This association does not identify the source of the slowdown. Profile preemption, CPU frequency, PNG decode and cache effects before further GPU tuning. Peak sampled whole-device memory was about 8,275–8,288 MiB with graphs and 2,999–3,037 MiB for TensorRT without graphs. Preserve the default build as an option. No configuration consistently met every 30 Hz deadline.
+
+Mac evidence is under `reports/rtx3090ti-dual`. Use `verified/{xyz,desk}/comparison.html` and `scores.json` for the complete comparison, `bundle/artifacts` for per-trial traces and `bundle/engines` for private target binaries. The two engines were hashed on the bench and verified again on the Mac. The wrapper was smoke tested offline. The recorded trials are same-team engineering measurements. No independent reproduction or onboard sensor-to-actuator guarantee.
