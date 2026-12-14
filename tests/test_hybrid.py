@@ -3,13 +3,13 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from test_pipeline import OracleModel
 
 from slam_lab.backend import SlamConfig
 from slam_lab.contracts import Array
-from slam_lab.hybrid import Hybrid, NativeTracker
 from slam_lab.runtime import SlamSystem, TrackingResult
+from slam_lab.tracking.hybrid import Hybrid, NativeTracker
 from slam_lab.types import Frame
+from tests.support import OracleModel
 
 
 @pytest.mark.parametrize("asynchronous", [False, True])
@@ -94,7 +94,7 @@ def test_overlapping_failure(tmp_path: Path) -> None:
 
 
 def test_native_flow_keeps_depth_anchor() -> None:
-    from slam_lab.hybrid import FlowChain
+    from slam_lab.tracking.hybrid import FlowChain
 
     if not (library := os.getenv("SLAM_TRACKER")):
         pytest.skip("Set SLAM_TRACKER to the compiled OpenCV tracker")
@@ -121,7 +121,7 @@ def test_async_no_routine_wait(tmp_path: Path, asynchronous: bool) -> None:
     from concurrent.futures import ThreadPoolExecutor
     from threading import Event
 
-    from slam_lab.hybrid import AsyncHybrid
+    from slam_lab.tracking.hybrid import AsyncHybrid
 
     gate = Event()
     with (
@@ -157,7 +157,7 @@ def test_async_no_routine_wait(tmp_path: Path, asynchronous: bool) -> None:
 def test_reject_and_recover(tmp_path: Path) -> None:
     from concurrent.futures import ThreadPoolExecutor
 
-    from slam_lab.hybrid import AsyncHybrid
+    from slam_lab.tracking.hybrid import AsyncHybrid
 
     with SlamSystem(OracleModel(), OracleModel(), tmp_path) as core, ThreadPoolExecutor(1) as pool:
         stream = AsyncHybrid(
@@ -194,7 +194,7 @@ def test_injected_native_session(tmp_path: Path, provider: str) -> None:
     from contextlib import ExitStack
 
     from slam_lab import pipeline
-    from slam_lab.profiling import ReplayProfiler
+    from slam_lab.diagnostics.profiling import ReplayProfiler
 
     if not (library := os.getenv("SLAM_TRACKER")):
         pytest.skip("Set SLAM_TRACKER to the compiled OpenCV tracker")

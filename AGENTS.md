@@ -15,11 +15,11 @@ than assuming a previous conversation's status is still current.
 ## Code map
 
 - `src/slam_lab/runtime.py`: tracking caller plus bounded mapping/graph workers.
-- `frontend.py`, `backend.py`, `geometry.py`: tracking, corrections and geometry.
-- `benchmark.py`, `profiling.py`: legacy TUM replay, evaluation, resource traces.
+- `tracking/frontend.py`, `backend.py`, `geometry.py`: tracking, corrections and geometry.
+- `benchmark.py`, `diagnostics/profiling.py`: legacy TUM replay, evaluation, resource traces.
 - `experiments.py`, `approaches.py`, `experiment_cli.py`: method-neutral replay
   contract, AMB3R adapter and trusted Python factory CLI.
-- `experiment_tracking.py`, `scripts/export_wandb.py`: post-replay W&B import.
+- `diagnostics/experiment_tracking.py`, `scripts/export_wandb.py`: post-replay W&B import.
 - `scripts/report_interactive.py`: matched-run Plotly HTML comparison.
 - `scripts/profile_tum_routes.py`: fresh-process, full-route benchmark matrix.
 - `tests/`: offline contracts/regressions and opt-in external-data tests.

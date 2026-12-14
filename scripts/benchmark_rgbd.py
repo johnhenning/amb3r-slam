@@ -10,12 +10,12 @@ import numpy as np
 
 from slam_lab.benchmark import sha256_file
 from slam_lab.contracts import Array
-from slam_lab.datasets import _list_file
 from slam_lab.evaluation import associate, read_tum
 from slam_lab.rgbd import RGBDOdometry
 from slam_lab.rgbd_gaps import depth_outages, pose_gaps
 from slam_lab.sensor_experiment import run_sensors
 from slam_lab.sensors import RGBD, Calibration, Packet
+from slam_lab.streams.datasets import _list_file
 
 
 def packets(
@@ -82,7 +82,7 @@ def main() -> None:
             "sources": {
                 p.name: sha256_file(p)
                 for p in [
-                    *sorted((root / "src/slam_lab").glob("*.py")),
+                    *sorted((root / "src/slam_lab").rglob("*.py")),
                     root / "uv.lock",
                     Path(__file__),
                 ]

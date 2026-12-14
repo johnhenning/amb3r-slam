@@ -4,14 +4,14 @@ Primary source: https://arxiv.org/html/2609.19518v1
 
 | Component | Code | Status / explicit choice |
 |---|---|---|
-| Compact frontend | `frontend.py` | Anchor plus two recent frames and incoming view; depth-ratio scale fit |
+| Compact frontend | `tracking/frontend.py` | Anchor plus two recent frames and incoming view; depth-ratio scale fit |
 | Foundation inference | `adapters.py` | DA3 public API; Small/Giant defaults; middle reference reordered explicitly |
 | Local maps | `backend.py` | n/3 scheduling, confidence selection, endpoint inclusion, pose interpolation |
 | Span-2 constraints | `align_submaps`, `process` | Dense shared-image alignment; orientation/baseline fallback |
 | Sparse long context | `_joint_edge`, `process` | Sparse joint inference, confidence/voxel gates, distant edges |
-| Loop proposals | `retrieval.py` | ORB matching or binary vocabulary; **not DBoW2** |
+| Loop proposals | `mapping/retrieval.py` | ORB matching or binary vocabulary; **not DBoW2** |
 | Loop verification | `_joint_edge` | Joint reconstruction, voxel occupancy and correction bounds |
-| Pose graph | `graph.py` | Sim(3), fixed first node, baseline whitening, block Huber; SE(3) mode |
+| Pose graph | `mapping/graph.py` | Sim(3), fixed first node, baseline whitening, block Huber; SE(3) mode |
 | Corrected poses | `trajectory`, `apply_update` | Weighted overlap fusion and delayed frontend correction |
 | RGB-D/stereo | `modalities.py`, backend | Median scale, inlier gate, SGBM for rectified stereo |
 | LiDAR | `modalities.py`, backend | Camera-registered scans, local ICP, loop refinement and RMSE weights; **not KISS-ICP** |

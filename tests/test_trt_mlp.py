@@ -7,7 +7,7 @@ import pytest
 import torch
 from torch import nn
 
-from slam_lab.trt_mlp import WIDTH, Executor, FeedForward, build_engine
+from slam_lab.learning.trt_mlp import WIDTH, Executor, FeedForward, build_engine
 
 
 class MLP(nn.Module):
@@ -62,7 +62,7 @@ def test_graph_buffers_and_dynamic_fallback() -> None:
 
 
 def test_engine_digest_and_exclusive_options(tmp_path: Path) -> None:
-    from slam_lab.trt_mlp import install, read_trusted_engine
+    from slam_lab.learning.trt_mlp import install, read_trusted_engine
 
     path = tmp_path / "test.engine"
     path.write_bytes(b"test")

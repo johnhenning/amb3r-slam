@@ -8,8 +8,8 @@ import numpy as np
 
 from slam_lab.benchmark import trajectory_diagnostics
 from slam_lab.contracts import JsonObject
+from slam_lab.diagnostics.experiment_tracking import resource_history
 from slam_lab.evaluation import evaluate
-from slam_lab.experiment_tracking import resource_history
 
 
 def read_run(path: Path, trial: int) -> JsonObject:

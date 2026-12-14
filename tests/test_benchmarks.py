@@ -14,8 +14,8 @@ import numpy as np
 import pytest
 
 from slam_lab.benchmark import sha256_file, trajectory_diagnostics, tum_rgb_samples
-from slam_lab.datasets import prepare_tum
 from slam_lab.evaluation import associate, evaluate, read_tum
+from slam_lab.streams.datasets import prepare_tum
 
 SEQUENCES = ("freiburg1_xyz", "freiburg1_desk")
 
@@ -145,10 +145,10 @@ def test_paced_replay(tmp_path: Path, concurrent: bool, native: bool, rust: bool
     if native:
         pytest.importorskip("robotics_runtime")
     from PIL import Image
-    from test_pipeline import OracleModel
 
     from slam_lab.backend import SlamConfig
     from slam_lab.benchmark import run_tum_sequence
+    from tests.support import OracleModel
 
     Image.new("RGB", (32, 32)).save(tmp_path / "f.png")
     (tmp_path / "rgb.txt").write_text("".join(f"{i / 100} f.png\n" for i in range(8)))

@@ -12,8 +12,8 @@ import numpy as np
 
 from .benchmark import sha256_file
 from .contracts import Array, JsonObject
+from .diagnostics.profiling import ReplayProfiler
 from .evaluation import evaluate, write_tum
-from .profiling import ReplayProfiler
 from .sensors import Kind, Packet, Rig, SensorApproach, replay
 
 

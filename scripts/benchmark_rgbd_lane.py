@@ -12,10 +12,10 @@ import numpy as np
 
 from slam_lab.benchmark import sha256_file, tum_rgb_samples
 from slam_lab.contracts import Array, RunStatistics
-from slam_lab.datasets import _list_file
-from slam_lab.dual import DualPlan, replay, score
+from slam_lab.diagnostics.profiling import ReplayProfiler
 from slam_lab.evaluation import evaluate, write_tum
-from slam_lab.profiling import ReplayProfiler
+from slam_lab.streams.datasets import _list_file
+from slam_lab.tracking.dual import DualPlan, replay, score
 
 
 def run(directory: Path, output: Path, plan: DualPlan, k: Array, limit: int | None) -> None:

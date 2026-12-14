@@ -1,16 +1,40 @@
 # Architecture and review guide
 
+## Package map
+
+Use the top level of `src/slam_lab` for the public experiment, sensor, model
+adapter and pipeline interfaces. Run `uv run --locked slam-lab --help` from
+the repository root. For an implementation change, start with the corresponding
+directory under `tests`. Shared deterministic doubles live in `tests/support.py`.
+The native and checkpoint workflows also select integration files directly
+under `tests`.
+
+| Package below `slam_lab` | Responsibility | Former top-level modules |
+| --- | --- | --- |
+| `mapping` | Submaps, loop candidates, pose optimization and storage | graph, graph_batch, resident, retrieval, store |
+| `tracking` | Frame tracking and paced local odometry | frontend, hybrid, dual |
+| `learning` | Checkpoint preparation, training and acceleration | data, export, losses, models, preprocess, pseudo, training, trt_mlp |
+| `bridges` | External solvers and their isolated processes | external, fast_lamaa, foundation_vio, mast3r_fusion, openvins, vggt_approach |
+| `streams` | Source readers and bounded transport | datasets, davis, euroc, ingress, pose_channel |
+| `diagnostics` | Association scoring, device statistics and experiment logging | association, experiment_tracking, gpu, profiling |
+
+Update direct implementation imports by inserting the package name.
+For example, `slam_lab.graph.PoseGraph` is now `slam_lab.mapping.graph.PoseGraph`.
+Existing VGGT factory strings remain valid in experiment manifests.
+Source manifests must include nested Python files. Keep archived reports
+unchanged when comparing against earlier layouts.
+
 ## Read in this order
 
 1. `types.py`: the model boundary (`Frame`, `Reconstruction`, `GeometryModel`).
 2. `geometry.py`: transform conventions and numerical operations.
-3. `graph.py`: the optimization objective, gauge fixing and robust residuals.
-4. `frontend.py`: compact tracking context and backend correction feedback.
+3. `mapping/graph.py`: the optimization objective, gauge fixing and robust residuals.
+4. `tracking/frontend.py`: compact tracking context and backend correction feedback.
 5. `backend.py`: local windows, long-context constraints and loop verification.
 6. `runtime.py`: thread ownership, scheduling, persistence and shutdown.
 7. `evaluation.py`: metric definitions and timestamp association.
 8. `adapters.py`: how DA3, owned PyTorch checkpoints and ONNX satisfy the interface.
-9. `models.py`, `losses.py`, `training.py`: optional future training experiments.
+9. `learning/models.py`, `learning/losses.py`, `learning/training.py`: optional future training experiments.
 
 The CLI only assembles these components. Dataset conversion and map export are
 standalone scripts. Numerical code does not depend on the CLI or filesystem.

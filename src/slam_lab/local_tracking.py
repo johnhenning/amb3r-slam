@@ -8,7 +8,12 @@ import json
 from importlib import import_module
 from pathlib import Path
 
-from .experiment_tracking import artifact_files, numeric_metrics, resource_history, trial_name
+from .diagnostics.experiment_tracking import (
+    artifact_files,
+    numeric_metrics,
+    resource_history,
+    trial_name,
+)
 
 
 def export_local(directory: Path, store: Path) -> str:

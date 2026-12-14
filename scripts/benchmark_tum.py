@@ -21,9 +21,9 @@ from slam_lab.benchmark import (
     sha256_file,
     write_report,
 )
-from slam_lab.gpu import cuda_monitor
-from slam_lab.hybrid import NativeTracker
+from slam_lab.diagnostics.gpu import cuda_monitor
 from slam_lab.pipeline import PRESETS, resolve
+from slam_lab.tracking.hybrid import NativeTracker
 from slam_lab.types import Frame
 
 
@@ -119,8 +119,8 @@ def run(stack: ExitStack) -> None:
         parser.error("TensorRT requires --device cuda")
     dual = None
     if args.local_engine:
-        from slam_lab.dual import DualPlan
-        from slam_lab.resident import ResidentBackend, incremental
+        from slam_lab.mapping.resident import ResidentBackend, incremental
+        from slam_lab.tracking.dual import DualPlan
 
         if any(
             (
@@ -240,7 +240,7 @@ def run(stack: ExitStack) -> None:
         resolution=args.resolution,
         command=sys.argv,
         sources={
-            str(path): sha256_file(path) for path in sorted(Path("src/slam_lab").glob("*.py"))
+            str(path): sha256_file(path) for path in sorted(Path("src/slam_lab").rglob("*.py"))
         },
     )
     if args.native_tracker:
@@ -260,7 +260,7 @@ def run(stack: ExitStack) -> None:
         torch.cuda.synchronize()
     metadata["model_load_s"] = time.perf_counter() - started
     if args.trt_mlp:
-        from slam_lab.trt_mlp import install
+        from slam_lab.learning.trt_mlp import install
 
         started = time.perf_counter()
         metadata["tensorrt"] = install(
@@ -285,7 +285,7 @@ def run(stack: ExitStack) -> None:
             torch.cuda.synchronize()
         metadata["warmup_s"] = time.perf_counter() - started
     if args.trt_graphs:
-        from slam_lab.trt_mlp import arm_graphs, graph_stats
+        from slam_lab.learning.trt_mlp import arm_graphs, graph_stats
 
         started = time.perf_counter()
         arm_graphs(frontend.model)
@@ -302,7 +302,7 @@ def run(stack: ExitStack) -> None:
         for name in args.sequences:
             directory = args.data / f"rgbd_dataset_{name}"
             if dual is not None:
-                from slam_lab.dual import run_dual_sequence
+                from slam_lab.tracking.dual import run_dual_sequence
 
                 results.append(
                     run_dual_sequence(
@@ -336,7 +336,7 @@ def run(stack: ExitStack) -> None:
                 )
             )
     if args.trt_graphs:
-        from slam_lab.trt_mlp import graph_stats
+        from slam_lab.learning.trt_mlp import graph_stats
 
         metadata["tensorrt"]["graphs"] = graph_stats(frontend.model)
     write_report(args.output, results, metadata)

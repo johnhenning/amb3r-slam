@@ -9,28 +9,7 @@ from PIL import Image
 from slam_lab.contracts import JsonObject
 from slam_lab.experiments import Trajectory, run_experiment
 from slam_lab.types import Frame
-
-
-class DummyApproach:
-    def __init__(self, fail: bool = False) -> None:
-        self.frames: list[Frame] = []
-        self.closed = False
-        self.fail = fail
-
-    def push(self, frame: Frame) -> None:
-        assert frame.depth is None and frame.intrinsics is None
-        if self.fail:
-            raise RuntimeError("intentional failure")
-        self.frames.append(frame)
-
-    def finish(self) -> Trajectory:
-        poses = np.repeat(np.eye(4)[None], len(self.frames), axis=0)
-        poses[:, 0, 3] = np.arange(len(self.frames))
-        poses[:, 1, 3] = np.arange(len(self.frames)) ** 2
-        return Trajectory(np.array([f.timestamp for f in self.frames]), poses)
-
-    def close(self) -> None:
-        self.closed = True
+from tests.support import DummyApproach
 
 
 @pytest.mark.parametrize("failure", [None, "push", "finish", "cleanup"])
@@ -123,10 +102,9 @@ def test_reject_invalid_trajectory() -> None:
 
 @pytest.mark.parametrize("asynchronous", [False, True])
 def test_amber_adapter_drains_and_closes(tmp_path: Path, asynchronous: bool) -> None:
-    from test_pipeline import OracleModel
-
     from slam_lab.approaches import AmberApproach
     from slam_lab.backend import SlamConfig
+    from tests.support import OracleModel
 
     method = AmberApproach(
         tmp_path,
@@ -152,6 +130,9 @@ def test_amber_adapter_drains_and_closes(tmp_path: Path, asynchronous: bool) -> 
 def test_cli_factory_validation(tmp_path: Path) -> None:
     from slam_lab.experiment_cli import load_factory, main, read_object
 
+    assert load_factory("slam_lab.vggt_approach:create") is load_factory(
+        "slam_lab.bridges.vggt_approach:create"
+    )
     with pytest.raises(ValueError, match="module:callable"):
         load_factory("missing_separator")
     with pytest.raises(ValueError, match="not callable"):
@@ -181,7 +162,7 @@ def test_cli_factory_validation(tmp_path: Path) -> None:
 
 
 def test_offline_export_without_amber_metadata(tmp_path: Path) -> None:
-    from slam_lab.experiment_tracking import export_run
+    from slam_lab.diagnostics.experiment_tracking import export_run
 
     # Synthetic export-contract fixture, not a benchmark measurement.
     run = tmp_path / "fixture"

@@ -13,8 +13,8 @@ import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
 from slam_lab.benchmark import trajectory_diagnostics
+from slam_lab.diagnostics.experiment_tracking import resource_history, trial_name
 from slam_lab.evaluation import evaluate, read_tum
-from slam_lab.experiment_tracking import resource_history, trial_name
 
 
 def report(root: Path, output: Path) -> None:

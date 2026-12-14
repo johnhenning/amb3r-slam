@@ -16,8 +16,8 @@ from PIL import Image
 
 from .benchmark import sha256_file, tum_rgb_samples
 from .contracts import Array, JsonObject
+from .diagnostics.profiling import ReplayProfiler
 from .evaluation import evaluate, read_tum, write_tum
-from .profiling import ReplayProfiler
 from .types import Frame
 
 

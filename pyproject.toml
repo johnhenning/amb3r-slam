@@ -54,7 +54,7 @@ select = ["E4", "E7", "E9", "F", "I", "ANN"]
 
 [tool.pyrefly]
 project-includes = ["src", "scripts", "tests"]
-search-path = ["src", "tests"]
+search-path = ["src", "."]
 python-version = "3.14"
 check-unannotated-defs = true
 ignore-missing-imports = ["depth_anything_3.*", "evo.*"]

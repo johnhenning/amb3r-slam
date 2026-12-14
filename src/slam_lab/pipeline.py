@@ -17,10 +17,10 @@ import numpy as np
 from PIL import Image
 
 from .contracts import Array, RunStatistics
-from .hybrid import AsyncHybrid, FlowChain, Hybrid, NativeTracker
-from .ingress import pipe_rgb
-from .profiling import ReplayProfiler
+from .diagnostics.profiling import ReplayProfiler
 from .runtime import SlamSystem
+from .streams.ingress import pipe_rgb
+from .tracking.hybrid import AsyncHybrid, FlowChain, Hybrid, NativeTracker
 from .types import Frame
 
 

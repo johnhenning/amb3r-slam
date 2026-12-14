@@ -23,7 +23,8 @@ import numpy as np
 
 from .backend import BackendUpdate, SlamConfig
 from .contracts import Array, BenchmarkEnvironment, BenchmarkResult, JsonObject, PathLike
-from .datasets import _list_file
+from .diagnostics.gpu import Sampler
+from .diagnostics.profiling import ReplayProfiler
 from .evaluation import (
     align_trajectory,
     associate,
@@ -31,11 +32,10 @@ from .evaluation import (
     read_tum,
     write_tum,
 )
-from .gpu import Sampler
-from .hybrid import NativeTracker
 from .pipeline import Pipeline, resolve
-from .profiling import ReplayProfiler
 from .runtime import SlamSystem
+from .streams.datasets import _list_file
+from .tracking.hybrid import NativeTracker
 from .types import Frame, GeometryModel, Reconstruction
 
 TUM_SEQUENCES = {

@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 
 from slam_lab.benchmark import sha256_file
-from slam_lab.fast_lamaa import FastLamaa
+from slam_lab.bridges.fast_lamaa import FastLamaa
 from slam_lab.sensor_experiment import run_sensors
 from slam_lab.sensors import Calibration, Imu, Lidar, Packet
 
@@ -80,7 +80,7 @@ def main() -> None:
                     args.binary,
                     root / "cpp/2fast/replay.cpp",
                     root / "uv.lock",
-                    *(root / "src/slam_lab").glob("*.py"),
+                    *(root / "src/slam_lab").rglob("*.py"),
                 ]
             }
         },
